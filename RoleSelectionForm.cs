@@ -6,90 +6,187 @@ namespace PawHaven.UI;
 
 public class RoleSelectionForm : Form
 {
+    private static readonly Color Olive = ColorTranslator.FromHtml("#737955");
+    private static readonly Color CreamBg = ColorTranslator.FromHtml("#F8F4EA");
+    private static readonly Color CardBg = ColorTranslator.FromHtml("#FFFDF7");
+    private static readonly Color Orange = ColorTranslator.FromHtml("#FEA401");
+    private static readonly Color DarkText = ColorTranslator.FromHtml("#3C382F");
+
     public RoleSelectionForm()
     {
-        Text = "PawHaven - Welcome";
-        Size = new Size(900, 600);
+        Text = "PawHaven - Animal Shelter Management System";
+        Size = new Size(1040, 680);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
-        BackColor = ColorTranslator.FromHtml("#FFF3D1");
-
+        BackColor = CreamBg;
         BuildUi();
     }
 
     private void BuildUi()
     {
-        var brownCard = new Panel
+        var topBar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Olive };
+        var lblTop = new Label
         {
-            Size = new Size(740, 480),
-            Location = new Point(72, 40),
-            BackColor = ColorTranslator.FromHtml("#4D4135")
+            Text = "  🐾  PawHaven",
+            Font = new Font("Segoe UI", 13, FontStyle.Bold),
+            ForeColor = Color.White,
+            AutoSize = true,
+            Location = new Point(16, 13)
         };
+        topBar.Controls.Add(lblTop);
 
-        var creamInner = new Panel
+        var centerCard = new Panel
         {
-            Size = new Size(520, 380),
-            Location = new Point(110, 50),
-            BackColor = ColorTranslator.FromHtml("#FFF3D1")
+            Size = new Size(680, 490),
+            Location = new Point((ClientSize.Width - 680) / 2, 95),
+            BackColor = CardBg
         };
+        centerCard.Paint += (_, e) =>
+            ControlPaint.DrawBorder(e.Graphics, centerCard.ClientRectangle, ColorTranslator.FromHtml("#E2D8C3"), ButtonBorderStyle.Solid);
 
-        var lblTitle = new Label
+        var lblBrand = new Label
         {
             Text = "PawHaven",
-            Font = new Font("Segoe UI", 26, FontStyle.Bold | FontStyle.Italic),
-            ForeColor = ColorTranslator.FromHtml("#4D4135"),
-            Size = new Size(520, 55),
-            Location = new Point(0, 25),
+            Font = new Font("Segoe UI", 22, FontStyle.Bold),
+            ForeColor = DarkText,
+            Size = new Size(680, 42),
+            Location = new Point(0, 26),
             TextAlign = ContentAlignment.MiddleCenter
         };
 
-        var lblTagline = new Label
+        var lblTag = new Label
         {
-            Text = "Where every paw finds a home",
-            Font = new Font("Segoe UI", 11, FontStyle.Italic),
-            ForeColor = ColorTranslator.FromHtml("#4D4135"),
-            Size = new Size(520, 30),
-            Location = new Point(0, 82),
+            Text = "Where Every Paw Finds A Home",
+            Font = new Font("Segoe UI", 10),
+            ForeColor = Color.DimGray,
+            Size = new Size(680, 24),
+            Location = new Point(0, 68),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+
+        var lblBadge = new Label
+        {
+            Text = "ANIMAL SHELTER MANAGEMENT SYSTEM",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = ColorTranslator.FromHtml("#BC6402"),
+            BackColor = ColorTranslator.FromHtml("#FFF4DC"),
+            Size = new Size(310, 26),
+            Location = new Point(185, 104),
             TextAlign = ContentAlignment.MiddleCenter
         };
 
         var lblWelcome = new Label
         {
-            Text = "Welcome!",
-            Font = new Font("Segoe UI", 12, FontStyle.Bold),
-            ForeColor = ColorTranslator.FromHtml("#4D4135"),
-            Size = new Size(520, 35),
-            Location = new Point(0, 125),
+            Text = "Welcome to PawHaven",
+            Font = new Font("Segoe UI", 20, FontStyle.Bold),
+            ForeColor = DarkText,
+            Size = new Size(680, 40),
+            Location = new Point(0, 140),
             TextAlign = ContentAlignment.MiddleCenter
         };
 
-        var btnAdopter = MakeRoleButton("Adopter", 175);
-        btnAdopter.Click += (_, _) => OpenAuth("Adopter");
+        var lblDesc = new Label
+        {
+            Text = "Centralized rescue tracking, animal profile care, and seamless pet adoption management.\nSelect your portal role to continue.",
+            Font = new Font("Segoe UI", 9.5f),
+            ForeColor = Color.DimGray,
+            Size = new Size(600, 40),
+            Location = new Point(40, 184),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
 
-        var btnAdmin = MakeRoleButton("Admin", 245);
-        btnAdmin.Click += (_, _) => OpenAuth("Admin");
+        var adopterCard = CreatePortalCard(
+            title: "Adopter Portal",
+            desc: "Browse rescued dogs & cats, check health notes, and submit adoption applications.",
+            cta: "Enter as Adopter  →",
+            bg: CardBg,
+            titleColor: DarkText,
+            bodyColor: Color.DimGray,
+            ctaColor: ColorTranslator.FromHtml("#BC6402"),
+            location: new Point(55, 245),
+            onClick: () => OpenAuth("Adopter")
+        );
 
-        creamInner.Controls.AddRange(new Control[] { lblTitle, lblTagline, lblWelcome, btnAdopter, btnAdmin });
-        brownCard.Controls.Add(creamInner);
-        Controls.Add(brownCard);
+        var adminCard = CreatePortalCard(
+            title: "Admin / Shelter Staff",
+            desc: "Manage animal records, update statuses, and approve adoptions.",
+            cta: "Enter as Admin / Shelter Staff  →",
+            bg: Olive,
+            titleColor: Color.White,
+            bodyColor: ColorTranslator.FromHtml("#EAECE2"),
+            ctaColor: Orange,
+            location: new Point(355, 245),
+            onClick: () => OpenAuth("Admin")
+        );
+
+        centerCard.Controls.AddRange(new Control[]
+        {
+            lblBrand, lblTag, lblBadge, lblWelcome, lblDesc, adopterCard, adminCard
+        });
+
+        Controls.Add(centerCard);
+        Controls.Add(topBar);
     }
 
-    private static Button MakeRoleButton(string text, int top)
+    private static Panel CreatePortalCard(
+        string title, string desc, string cta,
+        Color bg, Color titleColor, Color bodyColor, Color ctaColor,
+        Point location, Action onClick)
     {
-        var btn = new Button
+        var card = new Panel
         {
-            Text = text,
-            Font = new Font("Segoe UI", 13, FontStyle.Bold),
-            ForeColor = ColorTranslator.FromHtml("#4D4135"),
-            BackColor = ColorTranslator.FromHtml("#FCD12A"),
-            FlatStyle = FlatStyle.Flat,
-            Size = new Size(340, 50),
-            Location = new Point(90, top),
+            Size = new Size(270, 205),
+            Location = location,
+            BackColor = bg,
             Cursor = Cursors.Hand
         };
-        btn.FlatAppearance.BorderSize = 0;
-        return btn;
+        card.Paint += (_, e) =>
+            ControlPaint.DrawBorder(e.Graphics, card.ClientRectangle, ColorTranslator.FromHtml("#E2D8C3"), ButtonBorderStyle.Solid);
+
+        var iconBadge = new Label
+        {
+            Text = title.StartsWith("Adopter") ? "🤝" : "🛡️",
+            Font = new Font("Segoe UI Emoji", 13),
+            BackColor = Orange,
+            ForeColor = Color.White,
+            Size = new Size(38, 38),
+            Location = new Point(20, 18),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+
+        var lblTitle = new Label
+        {
+            Text = title,
+            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            ForeColor = titleColor,
+            Location = new Point(20, 68),
+            AutoSize = true
+        };
+
+        var lblDesc = new Label
+        {
+            Text = desc,
+            Font = new Font("Segoe UI", 8.8f),
+            ForeColor = bodyColor,
+            Location = new Point(20, 96),
+            Size = new Size(230, 62)
+        };
+
+        var lblCta = new Label
+        {
+            Text = cta,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = ctaColor,
+            Location = new Point(20, 168),
+            AutoSize = true
+        };
+
+        foreach (Control c in new Control[] { card, iconBadge, lblTitle, lblDesc, lblCta })
+            c.Click += (_, _) => onClick();
+
+        card.Controls.AddRange(new Control[] { iconBadge, lblTitle, lblDesc, lblCta });
+        return card;
     }
 
     private void OpenAuth(string role)

@@ -1,0 +1,359 @@
+using MySqlConnector;
+using PawHaven.Models;
+
+namespace PawHaven.Services;
+
+public class ShelterManager
+{
+    private readonly string _connStr;
+    public bool AutoMarkAdopted { get; set; } = true;
+
+    public ShelterManager(string? connectionString = null)
+    {
+        _connStr = connectionString ?? DbConfig.ConnectionString;
+        SeedSampleDataIfEmpty();
+    }
+
+    public void SeedSampleDataIfEmpty()
+    {
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+
+        using var countCmd = new MySqlCommand("SELECT COUNT(1) FROM animals", conn);
+        if (Convert.ToInt32(countCmd.ExecuteScalar()) > 0) return;
+
+        var samples = new List<Animal>
+        {
+            new Dog { AnimalId = "PH-001", Name = "Brownie", Breed = "Aspin (Philippine Native)", Age = 2, Gender = "Male", Size = "Medium", Status = AnimalStatus.Available, HealthNotes = "Fully vaccinated (5-in-1 & Anti-Rabies), dewormed, friendly with kids.", DateAdmitted = new DateTime(2026, 10, 12) },
+            new Cat { AnimalId = "PH-002", Name = "Mochi", Breed = "Puspin / Domestic Shorthair", Age = 1, Gender = "Female", Color = "Orange Tabby", Status = AnimalStatus.Available, HealthNotes = "Dewormed, litter-trained, playful and affectionate.", DateAdmitted = new DateTime(2026, 10, 18) },
+            new Dog { AnimalId = "PH-003", Name = "Buddy", Breed = "Golden Retriever Mix", Age = 3, Gender = "Male", Size = "Large", Status = AnimalStatus.Available, HealthNotes = "Neutered, energetic, loves walking and playing fetch.", DateAdmitted = new DateTime(2026, 10, 25) },
+            new Cat { AnimalId = "PH-004", Name = "Ginger", Breed = "Tabby Mix", Age = 1, Gender = "Male", Color = "Orange Tabby", Status = AnimalStatus.UnderCare, HealthNotes = "Recovering from mild skin allergy; scheduled for final checkup.", DateAdmitted = new DateTime(2026, 11, 2) },
+            new Dog { AnimalId = "PH-005", Name = "Kobe", Breed = "Beagle Mix", Age = 2, Gender = "Male", Size = "Small", Status = AnimalStatus.Available, HealthNotes = "Vaccinated, microchipped, great for apartment or house.", DateAdmitted = new DateTime(2026, 11, 8) },
+            new Cat { AnimalId = "PH-006", Name = "Luna", Breed = "Siamese Mix", Age = 2, Gender = "Female", Color = "Cream & Seal Point", Status = AnimalStatus.Adopted, HealthNotes = "Spayed and vaccinated. Happily adopted by a Tagum City family.", DateAdmitted = new DateTime(2026, 11, 1) }
+        };
+
+        foreach (var a in samples)
+        {
+            InsertAnimalInternal(conn, a);
+        }
+
+        const string adpSql = """
+            INSERT INTO adopters (AdopterId, FullName, ContactNumber, Address, HomeEnvironmentNotes)
+            VALUES
+            ('ADP-101', 'Maria Clara Santos', '0917-452-8891', 'Apokon, Tagum City, Davao del Norte', 'Indoor condo living; verified pet-friendly residence.'),
+            ('ADP-102', 'Juan Miguel Reyes', '0928-310-7742', 'Magugpo Poblacion, Tagum City', 'Has a fenced backyard and prior experience caring for large dogs.')
+            """;
+        using (var cmd = new MySqlCommand(adpSql, conn)) cmd.ExecuteNonQuery();
+
+        const string trxSql = """
+            INSERT INTO adoptions (AdoptionId, AnimalId, AdopterId, AdoptionDate, Status, Notes)
+            VALUES
+            ('TRX-1001', 'PH-006', 'ADP-101', '2026-11-12', 'Completed', 'Completed home visit and signed adoption agreement.'),
+            ('TRX-1002', 'PH-002', 'ADP-101', '2026-11-22', 'Approved', 'Indoor condo living; verified pet-friendly residence.'),
+            ('TRX-1003', 'PH-003', 'ADP-102', '2026-11-26', 'Pending', 'Has a fenced backyard and prior experience caring for large dogs.')
+            """;
+        using (var cmd = new MySqlCommand(trxSql, conn)) cmd.ExecuteNonQuery();
+    }
+
+    public List<Animal> GetAllAnimals()
+    {
+        const string sql = "SELECT * FROM animals ORDER BY AnimalId";
+        var list = new List<Animal>();
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var cmd = new MySqlCommand(sql, conn);
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(MapAnimal(r));
+        return list;
+    }
+
+    public Animal? GetAnimalById(string id) =>
+        GetAllAnimals().FirstOrDefault(a => a.AnimalId.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    public void AddAnimal(Animal animal)
+    {
+        const string nextIdSql = """
+            SELECT IFNULL(MAX(CAST(SUBSTRING(AnimalId, 4) AS UNSIGNED)), 0)
+            FROM animals WHERE AnimalId LIKE 'PH-%'
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+
+        int nextNum;
+        using (var idCmd = new MySqlCommand(nextIdSql, conn))
+            nextNum = Convert.ToInt32(idCmd.ExecuteScalar()) + 1;
+
+        animal.AnimalId = $"PH-{nextNum:000}";
+        InsertAnimalInternal(conn, animal);
+    }
+
+    private static void InsertAnimalInternal(MySqlConnection conn, Animal animal)
+    {
+        const string sql = """
+            INSERT INTO animals (AnimalId, AnimalType, Name, Species, Breed, Age, Gender, Status, HealthNotes, DateAdmitted, DogSize, CatColor)
+            VALUES (@AnimalId, @AnimalType, @Name, @Species, @Breed, @Age, @Gender, @Status, @HealthNotes, @DateAdmitted, @DogSize, @CatColor)
+            """;
+
+        string type = animal is Cat ? "Cat" : "Dog";
+        using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@AnimalId", animal.AnimalId);
+        cmd.Parameters.AddWithValue("@AnimalType", type);
+        cmd.Parameters.AddWithValue("@Name", animal.Name);
+        cmd.Parameters.AddWithValue("@Species", type);
+        cmd.Parameters.AddWithValue("@Breed", animal.Breed);
+        cmd.Parameters.AddWithValue("@Age", animal.Age);
+        cmd.Parameters.AddWithValue("@Gender", animal.Gender);
+        cmd.Parameters.AddWithValue("@Status", animal.Status.ToString());
+        cmd.Parameters.AddWithValue("@HealthNotes", animal.HealthNotes);
+        cmd.Parameters.AddWithValue("@DateAdmitted", animal.DateAdmitted);
+        cmd.Parameters.AddWithValue("@DogSize", animal is Dog d ? (object)d.Size : DBNull.Value);
+        cmd.Parameters.AddWithValue("@CatColor", animal is Cat c ? (object)c.Color : DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void UpdateAnimal(Animal animal)
+    {
+        const string sql = """
+            UPDATE animals SET
+                Name = @Name,
+                Breed = @Breed,
+                Age = @Age,
+                Gender = @Gender,
+                Status = @Status,
+                HealthNotes = @HealthNotes,
+                DogSize = @DogSize,
+                CatColor = @CatColor
+            WHERE AnimalId = @AnimalId
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@AnimalId", animal.AnimalId);
+        cmd.Parameters.AddWithValue("@Name", animal.Name);
+        cmd.Parameters.AddWithValue("@Breed", animal.Breed);
+        cmd.Parameters.AddWithValue("@Age", animal.Age);
+        cmd.Parameters.AddWithValue("@Gender", animal.Gender);
+        cmd.Parameters.AddWithValue("@Status", animal.Status.ToString());
+        cmd.Parameters.AddWithValue("@HealthNotes", animal.HealthNotes);
+        cmd.Parameters.AddWithValue("@DogSize", animal is Dog d ? (object)d.Size : DBNull.Value);
+        cmd.Parameters.AddWithValue("@CatColor", animal is Cat c ? (object)c.Color : DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void DeleteAnimal(string animalId)
+    {
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var delAdoptions = new MySqlCommand("DELETE FROM adoptions WHERE AnimalId = @Id", conn);
+        delAdoptions.Parameters.AddWithValue("@Id", animalId);
+        delAdoptions.ExecuteNonQuery();
+
+        using var cmd = new MySqlCommand("DELETE FROM animals WHERE AnimalId = @Id", conn);
+        cmd.Parameters.AddWithValue("@Id", animalId);
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<Animal> SearchAnimals(string keyword, string speciesFilter = "All", AnimalStatus? statusFilter = null)
+    {
+        keyword = (keyword ?? "").Trim();
+        return GetAllAnimals()
+            .Where(a => speciesFilter == "All" || a.GetAnimalType().Equals(speciesFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(a => statusFilter == null || a.Status == statusFilter)
+            .Where(a => keyword.Length == 0
+                || a.AnimalId.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || a.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || a.Breed.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || a.DisplayInfo().Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    public string SubmitAdoptionApplication(string animalId, Adopter adopter, string notes)
+    {
+        const string nextAdpSql = """
+            SELECT IFNULL(MAX(CAST(SUBSTRING(AdopterId, 5) AS UNSIGNED)), 100)
+            FROM adopters WHERE AdopterId LIKE 'ADP-%'
+            """;
+        const string insAdpSql = """
+            INSERT INTO adopters (AdopterId, UserId, FullName, ContactNumber, Address, HomeEnvironmentNotes)
+            VALUES (@AdopterId, @UserId, @FullName, @ContactNumber, @Address, @Notes)
+            """;
+        const string nextTrxSql = """
+            SELECT IFNULL(MAX(CAST(SUBSTRING(AdoptionId, 5) AS UNSIGNED)), 1000)
+            FROM adoptions WHERE AdoptionId LIKE 'TRX-%'
+            """;
+        const string insTrxSql = """
+            INSERT INTO adoptions (AdoptionId, AnimalId, AdopterId, AdoptionDate, Status, Notes)
+            VALUES (@AdoptionId, @AnimalId, @AdopterId, @AdoptionDate, 'Pending', @Notes)
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        try
+        {
+            int nextAdp;
+            using (var c = new MySqlCommand(nextAdpSql, conn, tx))
+                nextAdp = Convert.ToInt32(c.ExecuteScalar()) + 1;
+            adopter.AdopterId = $"ADP-{nextAdp}";
+
+            using (var c = new MySqlCommand(insAdpSql, conn, tx))
+            {
+                c.Parameters.AddWithValue("@AdopterId", adopter.AdopterId);
+                c.Parameters.AddWithValue("@UserId", (object?)adopter.UserId ?? DBNull.Value);
+                c.Parameters.AddWithValue("@FullName", adopter.FullName.Trim());
+                c.Parameters.AddWithValue("@ContactNumber", adopter.ContactNumber.Trim());
+                c.Parameters.AddWithValue("@Address", adopter.Address.Trim());
+                c.Parameters.AddWithValue("@Notes", notes.Trim());
+                c.ExecuteNonQuery();
+            }
+
+            int nextTrx;
+            using (var c = new MySqlCommand(nextTrxSql, conn, tx))
+                nextTrx = Convert.ToInt32(c.ExecuteScalar()) + 1;
+            string trxId = $"TRX-{nextTrx}";
+
+            using (var c = new MySqlCommand(insTrxSql, conn, tx))
+            {
+                c.Parameters.AddWithValue("@AdoptionId", trxId);
+                c.Parameters.AddWithValue("@AnimalId", animalId);
+                c.Parameters.AddWithValue("@AdopterId", adopter.AdopterId);
+                c.Parameters.AddWithValue("@AdoptionDate", DateTime.Now);
+                c.Parameters.AddWithValue("@Notes", notes.Trim());
+                c.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            return trxId;
+        }
+        catch
+        {
+            tx.Rollback();
+            throw;
+        }
+    }
+
+    public List<Adoption> GetAllAdoptions()
+    {
+        const string sql = """
+            SELECT
+                ad.AdoptionId, ad.AnimalId, ad.AdopterId, ad.AdoptionDate, ad.Status, ad.Notes,
+                an.Name AS AnimalName, an.AnimalType AS AnimalSpecies,
+                ap.FullName AS AdopterName, ap.ContactNumber AS AdopterContact, ap.Address AS AdopterAddress
+            FROM adoptions ad
+            INNER JOIN animals an ON ad.AnimalId = an.AnimalId
+            INNER JOIN adopters ap ON ad.AdopterId = ap.AdopterId
+            ORDER BY ad.AdoptionDate DESC, ad.AdoptionId DESC
+            """;
+
+        var list = new List<Adoption>();
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var cmd = new MySqlCommand(sql, conn);
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            Enum.TryParse<AdoptionStatus>(r.GetString("Status"), out var status);
+            list.Add(new Adoption
+            {
+                AdoptionId = r.GetString("AdoptionId"),
+                AnimalId = r.GetString("AnimalId"),
+                AdopterId = r.GetString("AdopterId"),
+                AdoptionDate = r.GetDateTime("AdoptionDate"),
+                Status = status,
+                Notes = r.IsDBNull(r.GetOrdinal("Notes")) ? "" : r.GetString("Notes"),
+                AnimalName = r.GetString("AnimalName"),
+                AnimalSpecies = r.GetString("AnimalSpecies"),
+                AdopterName = r.GetString("AdopterName"),
+                AdopterContact = r.GetString("AdopterContact"),
+                AdopterAddress = r.GetString("AdopterAddress")
+            });
+        }
+        return list;
+    }
+
+    public void UpdateAdoptionStatus(string adoptionId, string animalId, AdoptionStatus newStatus)
+    {
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        try
+        {
+            using (var cmd = new MySqlCommand("UPDATE adoptions SET Status = @Status WHERE AdoptionId = @Id", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("@Id", adoptionId);
+                cmd.Parameters.AddWithValue("@Status", newStatus.ToString());
+                cmd.ExecuteNonQuery();
+            }
+
+            if (AutoMarkAdopted && newStatus == AdoptionStatus.Completed)
+            {
+                using var cmd = new MySqlCommand("UPDATE animals SET Status = 'Adopted' WHERE AnimalId = @AnimalId", conn, tx);
+                cmd.Parameters.AddWithValue("@AnimalId", animalId);
+                cmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+        catch
+        {
+            tx.Rollback();
+            throw;
+        }
+    }
+
+    public List<Adopter> GetAllAdopters()
+    {
+        const string sql = """
+            SELECT ap.AdopterId, ap.UserId, ap.FullName, ap.ContactNumber, ap.Address, ap.HomeEnvironmentNotes,
+                   COUNT(ad.AdoptionId) AS AppCount
+            FROM adopters ap
+            LEFT JOIN adoptions ad ON ap.AdopterId = ad.AdopterId
+            GROUP BY ap.AdopterId, ap.UserId, ap.FullName, ap.ContactNumber, ap.Address, ap.HomeEnvironmentNotes
+            ORDER BY ap.AdopterId DESC
+            """;
+
+        var list = new List<Adopter>();
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var cmd = new MySqlCommand(sql, conn);
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            list.Add(new Adopter
+            {
+                AdopterId = r.GetString("AdopterId"),
+                UserId = r.IsDBNull(r.GetOrdinal("UserId")) ? null : r.GetString("UserId"),
+                FullName = r.GetString("FullName"),
+                ContactNumber = r.GetString("ContactNumber"),
+                Address = r.GetString("Address"),
+                HomeEnvironmentNotes = r.IsDBNull(r.GetOrdinal("HomeEnvironmentNotes")) ? "" : r.GetString("HomeEnvironmentNotes"),
+                ApplicationCount = Convert.ToInt32(r["AppCount"])
+            });
+        }
+        return list;
+    }
+
+    private static Animal MapAnimal(MySqlDataReader r)
+    {
+        string type = r.GetString("AnimalType");
+        Enum.TryParse<AnimalStatus>(r.GetString("Status"), out var status);
+
+        Animal animal = type.Equals("Cat", StringComparison.OrdinalIgnoreCase)
+            ? new Cat { Color = r.IsDBNull(r.GetOrdinal("CatColor")) ? "" : r.GetString("CatColor") }
+            : new Dog { Size = r.IsDBNull(r.GetOrdinal("DogSize")) ? "" : r.GetString("DogSize") };
+
+        animal.AnimalId = r.GetString("AnimalId");
+        animal.Name = r.GetString("Name");
+        animal.Breed = r.GetString("Breed");
+        animal.Age = r.GetInt32("Age");
+        animal.Gender = r.GetString("Gender");
+        animal.Status = status;
+        animal.HealthNotes = r.IsDBNull(r.GetOrdinal("HealthNotes")) ? "" : r.GetString("HealthNotes");
+        animal.DateAdmitted = r.GetDateTime("DateAdmitted");
+        return animal;
+    }
+}

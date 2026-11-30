@@ -7,9 +7,13 @@ public class User
     public string FirstName { get; set; } = "";
     public string Birthday { get; set; } = "";
     public string Gender { get; set; } = "";
+    public string ContactNumber { get; set; } = "";
+    public string Address { get; set; } = "";
     public string Email { get; set; } = "";
     public string Password { get; set; } = "";
-    public string Role { get; set; } = "Adopter"; // "Admin" or "Adopter"
+    public string Role { get; set; } = "Adopter";
+
+    public string FullName => $"{FirstName} {LastName}".Trim();
 }
 
 public static class UserSession
