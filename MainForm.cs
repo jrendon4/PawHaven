@@ -20,6 +20,7 @@ public class MainForm : Form
     private readonly bool _isAdmin;
     private readonly Panel _contentHost = new();
     private readonly List<Button> _navButtons = new();
+    private readonly Dictionary<string, string> _ageUnits = new(StringComparer.OrdinalIgnoreCase);
 
     private Animal? _selectedPetForProfile;
 
@@ -34,6 +35,18 @@ public class MainForm : Form
         BuildShell();
         if (_isAdmin) ShowAdminDashboard();
         else ShowAdopterHome();
+    }
+
+    private string GetAgeUnit(string animalId) =>
+        _ageUnits.TryGetValue(animalId, out string? unit) ? unit : "Years";
+
+    private string FormatAnimalAge(Animal pet)
+    {
+        string unit = GetAgeUnit(pet.AnimalId);
+        string label = string.Equals(unit, "Months", StringComparison.OrdinalIgnoreCase)
+            ? (pet.Age == 1 ? "month" : "months")
+            : (pet.Age == 1 ? "year" : "years");
+        return $"{pet.Age} {label}";
     }
 
     private void BuildShell()
@@ -110,6 +123,8 @@ public class MainForm : Form
                 if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
                 {
                     _manager.AddAnimal(f.Result);
+                    if (!string.IsNullOrWhiteSpace(f.Result.AnimalId))
+                        _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
                     ShowAdminAnimals();
                 }
             };
@@ -278,7 +293,7 @@ public class MainForm : Form
                 var card = new Panel { Size = new Size(285, 225), Margin = new Padding(0, 0, 18, 18), BackColor = CardBg };
                 card.Controls.Add(new Label { Text = $"● {pet.Status}   [{pet.AnimalId}]", Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = GreenLeaf, Location = new Point(14, 12), AutoSize = true });
                 card.Controls.Add(new Label { Text = $"{(pet is Dog ? "🐶" : "🐱")} {pet.Name}", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(14, 42), AutoSize = true });
-                card.Controls.Add(new Label { Text = $"{pet.Breed}\n{pet.Age} yr(s) • {pet.Gender}", Font = new Font("Segoe UI", 9), ForeColor = Color.DimGray, Location = new Point(14, 76), Size = new Size(255, 42) });
+                card.Controls.Add(new Label { Text = $"{pet.Breed}\n{FormatAnimalAge(pet)} • {pet.Gender}", Font = new Font("Segoe UI", 9), ForeColor = Color.DimGray, Location = new Point(14, 76), Size = new Size(255, 42) });
 
                 string attr = pet is Dog d ? $"Size: {d.Size}" : pet is Cat c ? $"Color: {c.Color}" : "";
                 card.Controls.Add(new Label { Text = attr, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = DarkText, BackColor = InputBg, Location = new Point(14, 125), Size = new Size(160, 24), TextAlign = ContentAlignment.MiddleCenter });
@@ -315,7 +330,7 @@ public class MainForm : Form
         var card = new Panel { Location = new Point(22, 24), Size = new Size(900, 430), BackColor = CardBg };
         card.Controls.Add(new Label { Text = $"{pet.GetAnimalType().ToUpper()}  •  Record ID: {pet.AnimalId}", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Olive, Location = new Point(30, 24), AutoSize = true });
         card.Controls.Add(new Label { Text = $"{(pet is Dog ? "🐶" : "🐱")}  {pet.Name}", Font = new Font("Segoe UI", 24, FontStyle.Bold), ForeColor = DarkText, Location = new Point(26, 52), AutoSize = true });
-        card.Controls.Add(new Label { Text = $"{pet.Breed}   |   Age: {pet.Age} yr(s)   |   Gender: {pet.Gender}   |   {(pet is Dog d ? $"Size: {d.Size}" : $"Color: {((Cat)pet).Color}")}", Font = new Font("Segoe UI", 10.5f), ForeColor = Color.DimGray, Location = new Point(30, 106), AutoSize = true });
+        card.Controls.Add(new Label { Text = $"{pet.Breed}   |   Age: {FormatAnimalAge(pet)}   |   Gender: {pet.Gender}   |   {(pet is Dog d ? $"Size: {d.Size}" : $"Color: {((Cat)pet).Color}")}", Font = new Font("Segoe UI", 10.5f), ForeColor = Color.DimGray, Location = new Point(30, 106), AutoSize = true });
         card.Controls.Add(new Label { Text = $"Admitted on: {pet.DateAdmitted:yyyy-MM-dd}   |   Status: {pet.Status}", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = GreenLeaf, Location = new Point(30, 140), AutoSize = true });
 
         var notesBox = new Panel { Location = new Point(30, 180), Size = new Size(830, 130), BackColor = ColorTranslator.FromHtml("#EEF1E6") };
@@ -393,7 +408,7 @@ public class MainForm : Form
         int care = animals.Count(a => a.Status == AnimalStatus.UnderCare);
         int adopted = animals.Count(a => a.Status == AnimalStatus.Adopted);
 
-        var row = new Panel { Location = new Point(22, 16), Size = new Size(920, 96) };
+        var row = new Panel { Location = new Point(22, 16), Size = new Size(920, 108) };
         row.Controls.Add(MakeKpiCard("Total Rescues", total.ToString(), "Dogs & Cats in shelter", DarkText, 0));
         row.Controls.Add(MakeKpiCard("Available", avail.ToString(), "Ready for Adoption", GreenLeaf, 234));
         row.Controls.Add(MakeKpiCard("Under Care", care.ToString(), "Medical / recovery", Orange, 468));
@@ -403,10 +418,32 @@ public class MainForm : Form
 
     private static Panel MakeKpiCard(string title, string count, string sub, Color accent, int left)
     {
-        var p = new Panel { Location = new Point(left, 0), Size = new Size(218, 92), BackColor = CardBg };
-        p.Controls.Add(new Label { Text = title, Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(14, 10), AutoSize = true });
-        p.Controls.Add(new Label { Text = count, Font = new Font("Segoe UI", 22, FontStyle.Bold), ForeColor = accent, Location = new Point(12, 30), AutoSize = true });
-        p.Controls.Add(new Label { Text = sub, Font = new Font("Segoe UI", 8), ForeColor = Color.Gray, Location = new Point(14, 68), AutoSize = true });
+        var p = new Panel { Location = new Point(left, 0), Size = new Size(218, 102), BackColor = CardBg };
+        p.Controls.Add(new Label
+        {
+            Text = title,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = Color.DimGray,
+            Location = new Point(14, 10),
+            AutoSize = true
+        });
+        p.Controls.Add(new Label
+        {
+            Text = count,
+            Font = new Font("Segoe UI", 20, FontStyle.Bold),
+            ForeColor = accent,
+            Location = new Point(12, 30),
+            AutoSize = true
+        });
+        p.Controls.Add(new Label
+        {
+            Text = sub,
+            Font = new Font("Segoe UI", 8.5f),
+            ForeColor = Color.DimGray,
+            Location = new Point(14, 72),
+            Size = new Size(192, 22),
+            AutoSize = false
+        });
         return p;
     }
 
@@ -417,7 +454,7 @@ public class MainForm : Form
         var animals = _manager.GetAllAnimals();
         var adoptions = _manager.GetAllAdoptions().Take(5).ToList();
 
-        var recentPanel = new Panel { Location = new Point(22, 130), Size = new Size(580, 460), BackColor = CardBg };
+        var recentPanel = new Panel { Location = new Point(22, 140), Size = new Size(580, 460), BackColor = CardBg };
         recentPanel.Controls.Add(new Label { Text = "Recent Adoption Transactions", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
 
         int y = 58;
@@ -451,7 +488,7 @@ public class MainForm : Form
         int dogPct = animals.Count == 0 ? 0 : (int)Math.Round(dogs * 100.0 / animals.Count);
         int catPct = animals.Count == 0 ? 0 : 100 - dogPct;
 
-        var popPanel = new Panel { Location = new Point(620, 130), Size = new Size(322, 220), BackColor = CardBg };
+        var popPanel = new Panel { Location = new Point(620, 140), Size = new Size(322, 220), BackColor = CardBg };
         popPanel.Controls.Add(new Label { Text = "Shelter Population Breakdown", Font = new Font("Segoe UI", 12, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 18), AutoSize = true });
         popPanel.Controls.Add(new Label { Text = $"🐶 Dogs ({dogs})  —  {dogPct}%", Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = Orange, Location = new Point(18, 68), AutoSize = true });
         popPanel.Controls.Add(new Label { Text = $"🐱 Cats ({cats})  —  {catPct}%", Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = GreenLeaf, Location = new Point(18, 112), AutoSize = true });
@@ -464,7 +501,7 @@ public class MainForm : Form
         _contentHost.Controls.Clear();
         var kpis = BuildKpiRow();
 
-        var card = new Panel { Location = new Point(22, 130), Size = new Size(920, 500), BackColor = CardBg };
+        var card = new Panel { Location = new Point(22, 140), Size = new Size(920, 500), BackColor = CardBg };
         card.Controls.Add(new Label { Text = "Animal Record Management", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
 
         var txtSearch = new TextBox { PlaceholderText = "Search ID, name, breed...", Location = new Point(18, 54), Width = 280 };
@@ -493,7 +530,7 @@ public class MainForm : Form
                 Species = a.GetAnimalType(),
                 a.Breed,
                 Attribute = a is Dog d ? $"Size: {d.Size}" : $"Color: {((Cat)a).Color}",
-                a.Age,
+                Age = FormatAnimalAge(a),
                 a.Gender,
                 a.Status,
                 a.HealthNotes
@@ -504,15 +541,26 @@ public class MainForm : Form
         btnAdd.Click += (_, _) =>
         {
             using var f = new AnimalForm();
-            if (f.ShowDialog(this) == DialogResult.OK && f.Result != null) { _manager.AddAnimal(f.Result); LoadGrid(); }
+            if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
+            {
+                _manager.AddAnimal(f.Result);
+                if (!string.IsNullOrWhiteSpace(f.Result.AnimalId))
+                    _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
+                LoadGrid();
+            }
         };
         btnEdit.Click += (_, _) =>
         {
             string? id = grid.CurrentRow?.Cells["AnimalId"].Value?.ToString();
             var existing = id == null ? null : _manager.GetAnimalById(id);
             if (existing == null) return;
-            using var f = new AnimalForm(existing);
-            if (f.ShowDialog(this) == DialogResult.OK && f.Result != null) { _manager.UpdateAnimal(f.Result); LoadGrid(); }
+            using var f = new AnimalForm(existing, GetAgeUnit(existing.AnimalId));
+            if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
+            {
+                _manager.UpdateAnimal(f.Result);
+                _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
+                LoadGrid();
+            }
         };
         btnDel.Click += (_, _) =>
         {
@@ -521,6 +569,7 @@ public class MainForm : Form
             if (MessageBox.Show($"Delete record {id} from MySQL?", "Confirm Delete", MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
                 _manager.DeleteAnimal(id);
+                _ageUnits.Remove(id);
                 LoadGrid();
             }
         };
@@ -535,7 +584,7 @@ public class MainForm : Form
         _contentHost.Controls.Clear();
         var kpis = BuildKpiRow();
 
-        var card = new Panel { Location = new Point(22, 130), Size = new Size(920, 500), BackColor = CardBg };
+        var card = new Panel { Location = new Point(22, 140), Size = new Size(920, 500), BackColor = CardBg };
         card.Controls.Add(new Label { Text = "Adoption Transactions (Auto-Sync Animal Status: ON)", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
 
         var grid = new DataGridView
@@ -592,7 +641,7 @@ public class MainForm : Form
         _contentHost.Controls.Clear();
         var kpis = BuildKpiRow();
 
-        var card = new Panel { Location = new Point(22, 130), Size = new Size(920, 500), BackColor = CardBg };
+        var card = new Panel { Location = new Point(22, 140), Size = new Size(920, 500), BackColor = CardBg };
         card.Controls.Add(new Label { Text = "Adopter Directory", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
 
         var flow = new FlowLayoutPanel { Location = new Point(18, 58), Size = new Size(880, 420), AutoScroll = true };
@@ -615,7 +664,7 @@ public class MainForm : Form
         var kpis = BuildKpiRow();
         var user = UserSession.CurrentUser!;
 
-        var profileCard = new Panel { Location = new Point(22, 130), Size = new Size(450, 390), BackColor = CardBg };
+        var profileCard = new Panel { Location = new Point(22, 140), Size = new Size(450, 390), BackColor = CardBg };
         profileCard.Controls.Add(new Label { Text = "1. Administrator Profile", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
         var txtFirst = AddFormField(profileCard, "First Name", 56, user.FirstName);
         var txtLast = AddFormField(profileCard, "Last Name", 122, user.LastName);
@@ -638,7 +687,7 @@ public class MainForm : Form
         };
         profileCard.Controls.Add(btnSaveProfile);
 
-        var passCard = new Panel { Location = new Point(492, 130), Size = new Size(450, 390), BackColor = CardBg };
+        var passCard = new Panel { Location = new Point(492, 140), Size = new Size(450, 390), BackColor = CardBg };
         passCard.Controls.Add(new Label { Text = "2. Change Password & Security", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
         var txtCur = AddFormField(passCard, "Current Password", 56, "", isPassword: true);
         var txtNew = AddFormField(passCard, "New Password (min. 6 chars)", 122, "", isPassword: true);

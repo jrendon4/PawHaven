@@ -33,7 +33,7 @@ public class AuthForm : Form
         var topBar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Olive };
         topBar.Controls.Add(new Label
         {
-            Text = "  PawHaven",
+            Text = "  🐾  PawHaven",
             Font = new Font("Segoe UI", 13, FontStyle.Bold),
             ForeColor = Color.White,
             AutoSize = true,
@@ -50,7 +50,7 @@ public class AuthForm : Form
         var leftPanel = new Panel { Size = new Size(340, 520), Location = new Point(0, 0), BackColor = Olive };
         var lnkBack = new LinkLabel
         {
-            Text = "Back to Role Entry",
+            Text = "← Back to Role Entry",
             Font = new Font("Segoe UI", 9, FontStyle.Bold),
             LinkColor = ColorTranslator.FromHtml("#EEB03C"),
             Location = new Point(26, 26),
@@ -60,7 +60,7 @@ public class AuthForm : Form
 
         var lblShelter = new Label
         {
-            Text = "Tagum City Animal Shelter",
+            Text = "✨ Tagum City Animal Shelter",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             ForeColor = ColorTranslator.FromHtml("#EEB03C"),
             BackColor = ColorTranslator.FromHtml("#626847"),
@@ -93,7 +93,7 @@ public class AuthForm : Form
         var rightHost = new Panel { Size = new Size(520, 520), Location = new Point(340, 0), BackColor = CardBg };
         var lblHeaderBrand = new Label
         {
-            Text = "PawHaven",
+            Text = "🐾 PawHaven",
             Font = new Font("Segoe UI", 15, FontStyle.Bold),
             ForeColor = DarkText,
             Location = new Point(32, 24),
@@ -109,7 +109,7 @@ public class AuthForm : Form
 
         var lblRolePill = new Label
         {
-            Text = isAdopter ? "ACCOUNT ROLE: Adopter" : "ACCOUNT ROLE: Admin / Shelter Staff",
+            Text = isAdopter ? "ACCOUNT ROLE:  ♡ Adopter" : "ACCOUNT ROLE:  🛡️ Admin / Shelter Staff",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             ForeColor = DarkText,
             BackColor = InputBg,
@@ -166,7 +166,7 @@ public class AuthForm : Form
 
         var btnLogin = new Button
         {
-            Text = "Login to PawHaven",
+            Text = "Login to PawHaven  →",
             Location = new Point(32, 180),
             Size = new Size(456, 44),
             BackColor = Orange,
@@ -197,20 +197,43 @@ public class AuthForm : Form
 
     private void BuildSignUpPanel()
     {
-        _signUpRight.Size = new Size(520, 410);
-        _signUpRight.Location = new Point(0, 105);
+        _signUpRight.Size = new Size(520, 415);
+        _signUpRight.Location = new Point(0, 102);
 
-        var txtFirst = AddInput(_signUpRight, "First Name", 8, 218, 32);
-        var txtLast = AddInput(_signUpRight, "Last Name", 8, 218, 270);
-        var txtPhone = AddInput(_signUpRight, "Contact Number", 76, 218, 32);
-        var txtCity = AddInput(_signUpRight, "City / Address", 76, 218, 270);
-        var txtEmail = AddInput(_signUpRight, "Email Address", 144, 456, 32);
-        var txtPass = AddInput(_signUpRight, "Password (min. 6 characters)", 212, 456, 32, isPassword: true);
+        var txtFirst = AddInput(_signUpRight, "First Name", 2, 218, 32);
+        var txtLast = AddInput(_signUpRight, "Last Name", 2, 218, 270);
+
+        var txtPhone = AddInput(_signUpRight, "Contact Number", 64, 218, 32);
+
+        var lblGender = new Label
+        {
+            Text = "Gender",
+            Location = new Point(270, 64),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+            ForeColor = DarkText
+        };
+        var cboGender = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(270, 85),
+            Size = new Size(218, 30),
+            BackColor = InputBg,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 10)
+        };
+        cboGender.Items.AddRange(new object[] { "Female", "Male", "Prefer not to say" });
+        cboGender.SelectedIndex = 0;
+        _signUpRight.Controls.AddRange(new Control[] { lblGender, cboGender });
+
+        var txtCity = AddInput(_signUpRight, "City / Address", 126, 456, 32);
+        var txtEmail = AddInput(_signUpRight, "Email Address", 188, 456, 32);
+        var txtPass = AddInput(_signUpRight, "Password (min. 6 characters)", 250, 456, 32, isPassword: true);
 
         var btnCreate = new Button
         {
-            Text = "Create Account & Continue",
-            Location = new Point(32, 292),
+            Text = "Create Account & Continue  →",
+            Location = new Point(32, 318),
             Size = new Size(456, 42),
             BackColor = Orange,
             ForeColor = Color.White,
@@ -234,6 +257,7 @@ public class AuthForm : Form
             {
                 FirstName = txtFirst.Text.Trim(),
                 LastName = txtLast.Text.Trim(),
+                Gender = cboGender.SelectedItem?.ToString() ?? "Prefer not to say",
                 ContactNumber = txtPhone.Text.Trim(),
                 Address = txtCity.Text.Trim(),
                 Email = txtEmail.Text.Trim(),
