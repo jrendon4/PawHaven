@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using PawHaven.Models;
 using PawHaven.Services;
@@ -8,11 +9,18 @@ namespace PawHaven.UI;
 public class MainForm : Form
 {
     private static readonly Color Olive = ColorTranslator.FromHtml("#737955");
+    private static readonly Color OliveDark = ColorTranslator.FromHtml("#626847");
     private static readonly Color CreamBg = ColorTranslator.FromHtml("#F8F4EA");
     private static readonly Color CardBg = ColorTranslator.FromHtml("#FFFDF7");
+    private static readonly Color CardHeaderCream = ColorTranslator.FromHtml("#F9EBD0");
     private static readonly Color InputBg = ColorTranslator.FromHtml("#F3EFE6");
+    private static readonly Color BorderWarm = ColorTranslator.FromHtml("#E2DDD0");
     private static readonly Color Orange = ColorTranslator.FromHtml("#FEA401");
+    private static readonly Color TulipGold = ColorTranslator.FromHtml("#E2B231");
     private static readonly Color GreenLeaf = ColorTranslator.FromHtml("#48700D");
+    private static readonly Color GreenPillBg = ColorTranslator.FromHtml("#E3EED6");
+    private static readonly Color AmberPillBg = ColorTranslator.FromHtml("#FBE7C6");
+    private static readonly Color AmberText = ColorTranslator.FromHtml("#BC6402");
     private static readonly Color DarkText = ColorTranslator.FromHtml("#3C382F");
 
     private readonly ShelterManager _manager = new();
@@ -23,30 +31,59 @@ public class MainForm : Form
     private readonly Dictionary<string, string> _ageUnits = new(StringComparer.OrdinalIgnoreCase);
 
     private Animal? _selectedPetForProfile;
+    private bool _loggedOut;
+
+    // Adopter gallery filter state
+    private string _adopterSpeciesFilter = "All";
+    private string _adopterSearchText = "";
+    private bool _adopterAvailableOnly = false;
+
+    public bool DidLogOut => _loggedOut;
 
     public MainForm()
     {
         _isAdmin = UserSession.CurrentUser?.Role == "Admin";
         Text = $"PawHaven - Animal Shelter Management System ({UserSession.CurrentUser?.FullName})";
-        Size = new Size(1240, 760);
+        Size = new Size(1280, 800);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = CreamBg;
 
         BuildShell();
         if (_isAdmin) ShowAdminDashboard();
-        else ShowAdopterHome();
+        else ShowAdopterGallery();
+    }
+
+    private void LogoutToHome()
+    {
+        var confirm = MessageBox.Show(
+            "Do you want to log out and return to the home page?",
+            "Log Out — PawHaven",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+
+        if (confirm != DialogResult.Yes) return;
+
+        _loggedOut = true;
+        UserSession.Clear();
+        Close();
     }
 
     private string GetAgeUnit(string animalId) =>
         _ageUnits.TryGetValue(animalId, out string? unit) ? unit : "Years";
 
-    private string FormatAnimalAge(Animal pet)
+    private string FormatAnimalAge(Animal pet, bool shortForm = false)
     {
         string unit = GetAgeUnit(pet.AnimalId);
-        string label = string.Equals(unit, "Months", StringComparison.OrdinalIgnoreCase)
-            ? (pet.Age == 1 ? "month" : "months")
-            : (pet.Age == 1 ? "year" : "years");
-        return $"{pet.Age} {label}";
+        if (string.Equals(unit, "Months", StringComparison.OrdinalIgnoreCase))
+        {
+            string label = shortForm ? (pet.Age == 1 ? "mo" : "mos") : (pet.Age == 1 ? "month" : "months");
+            return $"{pet.Age} {label}";
+        }
+        else
+        {
+            string label = shortForm ? (pet.Age == 1 ? "yr" : "yrs") : (pet.Age == 1 ? "year" : "years");
+            return $"{pet.Age} {label}";
+        }
     }
 
     private void BuildShell()
@@ -61,32 +98,82 @@ public class MainForm : Form
             Location = new Point(16, 14)
         });
 
-        var sidebar = new Panel
-        {
-            Dock = DockStyle.Left,
-            Width = 245,
-            BackColor = _isAdmin ? Olive : CardBg,
-            Padding = new Padding(14)
-        };
+        int rightX = 1138;
 
-        var lblPortal = new Label
+        var btnLogout = new Button
         {
-            Text = _isAdmin ? "🐾 Shelter Management\n     Admin Console" : "🐾 PawHaven\n     ADOPTER NAVIGATION",
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            ForeColor = _isAdmin ? Color.White : DarkText,
-            Location = new Point(14, 16),
-            Size = new Size(215, 44)
+            Text = "↪  Log Out",
+            Size = new Size(112, 32),
+            Location = new Point(rightX, 10),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            BackColor = Orange,
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
         };
-        sidebar.Controls.Add(lblPortal);
+        btnLogout.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(btnLogout, 8);
+        btnLogout.Click += (_, _) => LogoutToHome();
+        topBar.Controls.Add(btnLogout);
 
-        int y = 78;
+        if (!_isAdmin)
+        {
+            var btnHome = new Button
+            {
+                Text = "🏠  Home",
+                Size = new Size(96, 32),
+                Location = new Point(rightX - 104, 10),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                BackColor = OliveDark,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnHome.FlatAppearance.BorderSize = 0;
+            ApplyRoundedRegion(btnHome, 8);
+            btnHome.Click += (_, _) =>
+            {
+                _adopterSpeciesFilter = "All";
+                _adopterSearchText = "";
+                _adopterAvailableOnly = false;
+                ShowAdopterGallery();
+            };
+            topBar.Controls.Add(btnHome);
+        }
+
+        _contentHost.Dock = DockStyle.Fill;
+        _contentHost.BackColor = CreamBg;
+        _contentHost.AutoScroll = true;
+        _contentHost.Padding = new Padding(22);
+        Controls.Add(_contentHost);
+
         if (_isAdmin)
         {
+            var sidebar = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 245,
+                BackColor = Olive,
+                Padding = new Padding(14)
+            };
+
+            sidebar.Controls.Add(new Label
+            {
+                Text = "🐾 Shelter Management\n     Admin Console",
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(14, 16),
+                Size = new Size(215, 44)
+            });
+
+            int y = 78;
             var profileBox = new Panel
             {
                 Location = new Point(14, y),
                 Size = new Size(215, 52),
-                BackColor = ColorTranslator.FromHtml("#626847")
+                BackColor = OliveDark
             };
             profileBox.Controls.Add(new Label
             {
@@ -129,53 +216,25 @@ public class MainForm : Form
                 }
             };
             sidebar.Controls.Add(btnReg);
-        }
-        else
-        {
-            AddNavButton(sidebar, "🏠  Dogs & Cats", ref y, ShowAdopterHome);
-            AddNavButton(sidebar, "🔍  Browse Pets", ref y, () => ShowAdopterBrowse("All"));
-            AddNavButton(sidebar, "📋  Pet Profile", ref y, () => ShowPetProfile(_selectedPetForProfile ?? _manager.GetAllAnimals().FirstOrDefault()));
-            AddNavButton(sidebar, "💛  Adoption Form", ref y, () => ShowAdoptionForm(_selectedPetForProfile));
 
-            var processBox = new Panel
+            var btnSwitch = new Button
             {
-                Location = new Point(14, 300),
-                Size = new Size(215, 155),
-                BackColor = Olive
-            };
-            processBox.Controls.Add(new Label
-            {
-                Text = "ⓘ Adoption Process\n\n1. Choose a pet\n2. Review health notes\n3. Submit adopter details\n4. Staff verifies & approves!",
-                Font = new Font("Segoe UI", 8.8f),
+                Text = "↪  Log Out",
+                Location = new Point(14, 575),
+                Size = new Size(215, 38),
+                BackColor = OliveDark,
                 ForeColor = Color.White,
-                Location = new Point(12, 12),
-                Size = new Size(192, 132)
-            });
-            sidebar.Controls.Add(processBox);
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnSwitch.FlatAppearance.BorderSize = 0;
+            btnSwitch.Click += (_, _) => LogoutToHome();
+            sidebar.Controls.Add(btnSwitch);
+
+            Controls.Add(sidebar);
         }
 
-        var btnSwitch = new Button
-        {
-            Text = "↪ Switch Role / Logout",
-            Location = new Point(14, 575),
-            Size = new Size(215, 38),
-            BackColor = _isAdmin ? ColorTranslator.FromHtml("#626847") : InputBg,
-            ForeColor = _isAdmin ? Color.White : DarkText,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand
-        };
-        btnSwitch.FlatAppearance.BorderSize = 0;
-        btnSwitch.Click += (_, _) => { UserSession.Clear(); Close(); };
-        sidebar.Controls.Add(btnSwitch);
-
-        _contentHost.Dock = DockStyle.Fill;
-        _contentHost.BackColor = CreamBg;
-        _contentHost.AutoScroll = true;
-        _contentHost.Padding = new Padding(22);
-
-        Controls.Add(_contentHost);
-        Controls.Add(sidebar);
         Controls.Add(topBar);
     }
 
@@ -189,8 +248,8 @@ public class MainForm : Form
             Size = new Size(215, 38),
             FlatStyle = FlatStyle.Flat,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            BackColor = _isAdmin ? Olive : CardBg,
-            ForeColor = _isAdmin ? Color.White : DarkText,
+            BackColor = Olive,
+            ForeColor = Color.White,
             Cursor = Cursors.Hand
         };
         btn.FlatAppearance.BorderSize = 0;
@@ -208,140 +267,847 @@ public class MainForm : Form
     {
         foreach (var b in _navButtons)
         {
-            b.BackColor = b == active ? Orange : (_isAdmin ? Olive : CardBg);
-            b.ForeColor = b == active ? Color.White : (_isAdmin ? Color.White : DarkText);
+            b.BackColor = b == active ? Orange : Olive;
+            b.ForeColor = Color.White;
         }
     }
 
     // ==================== ADOPTER PORTAL VIEWS ====================
 
-    private void ShowAdopterHome()
+    private Panel BuildAdopterHero(bool isRequestsTab, int totalPets, int totalRequests)
     {
-        _contentHost.Controls.Clear();
-        var animals = _manager.GetAllAnimals();
-        int dogAvail = animals.Count(a => a is Dog && a.IsAvailable());
-        int catAvail = animals.Count(a => a is Cat && a.IsAvailable());
+        var hero = new Panel
+        {
+            Location = new Point(36, 18),
+            Size = new Size(1170, 148),
+            BackColor = Olive
+        };
+        ApplyRoundedRegion(hero, 18);
 
-        var hero = new Panel { Location = new Point(22, 20), Size = new Size(920, 155), BackColor = Olive };
-        hero.Controls.Add(new Label
+        var emblem = new Panel
+        {
+            Location = new Point(28, 26),
+            Size = new Size(94, 94),
+            BackColor = CreamBg
+        };
+        emblem.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var penOuter = new Pen(OliveDark, 3);
+            using var penInner = new Pen(TulipGold, 2);
+            e.Graphics.DrawEllipse(penOuter, 2, 2, 89, 89);
+            e.Graphics.DrawEllipse(penInner, 7, 7, 79, 79);
+            using var fEmoji = new Font("Segoe UI Emoji", 22);
+            using var fBrand = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            using var bText = new SolidBrush(DarkText);
+            e.Graphics.DrawString("🐶🐱", fEmoji, bText, 12, 16);
+            e.Graphics.DrawString("PawHaven", fBrand, bText, 16, 56);
+        };
+        ApplyRoundedRegion(emblem, 47);
+
+        var pillPortal = new Label
+        {
+            Text = "  🐾  Adopter Portal  ",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            BackColor = TulipGold,
+            Location = new Point(142, 24),
+            Size = new Size(135, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillPortal, 12);
+
+        var lblTitle = new Label
         {
             Text = "Find Your New Best Friend",
-            Font = new Font("Segoe UI", 22, FontStyle.Bold),
+            Font = new Font("Segoe UI", 21, FontStyle.Bold),
             ForeColor = Color.White,
-            Location = new Point(26, 22),
+            Location = new Point(138, 52),
             AutoSize = true
-        });
-        hero.Controls.Add(new Label
+        };
+
+        var lblSub = new Label
         {
-            Text = "Every rescued dog and cat at PawHaven is health-checked, loved, and waiting for a forever home.",
+            Text = "Every rescued dog and cat at PawHaven Animal Shelter — Tagum City is\nvaccinated, cared for, and ready for a loving family.",
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = ColorTranslator.FromHtml("#EAECE2"),
-            Location = new Point(28, 66),
-            AutoSize = true
-        });
-        var btnExplore = new Button
-        {
-            Text = "Browse All Available Pets  →",
-            Location = new Point(28, 102),
-            Size = new Size(230, 36),
-            BackColor = Orange,
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            FlatStyle = FlatStyle.Flat
+            Location = new Point(142, 92),
+            Size = new Size(560, 42)
         };
-        btnExplore.FlatAppearance.BorderSize = 0;
-        btnExplore.Click += (_, _) => ShowAdopterBrowse("All");
-        hero.Controls.Add(btnExplore);
 
-        var catDogs = MakeCategoryCard($"🐶 Dogs ({dogAvail} Available)", "Loyal, energetic mixes, and gentle companions of all sizes.",
-            "Meet the dogs  →", new Point(22, 195), () => ShowAdopterBrowse("Dog"));
-        var catCats = MakeCategoryCard($"🐱 Cats ({catAvail} Available)", "Affectionate, playful, and indoor-ready rescued cats.",
-            "Meet the cats  →", new Point(490, 195), () => ShowAdopterBrowse("Cat"));
+        var switchContainer = new Panel
+        {
+            Location = new Point(810, 48),
+            Size = new Size(330, 46),
+            BackColor = OliveDark
+        };
+        ApplyRoundedRegion(switchContainer, 14);
 
-        _contentHost.Controls.AddRange(new Control[] { hero, catDogs, catCats });
+        var btnBrowseTab = new Button
+        {
+            Text = $"Browse Pets ({totalPets})",
+            Location = new Point(6, 6),
+            Size = new Size(146, 34),
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            BackColor = !isRequestsTab ? Orange : OliveDark,
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand
+        };
+        btnBrowseTab.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(btnBrowseTab, 10);
+        btnBrowseTab.Click += (_, _) => ShowAdopterGallery();
+
+        var btnReqTab = new Button
+        {
+            Text = $"Adoption Requests  {totalRequests}",
+            Location = new Point(156, 6),
+            Size = new Size(168, 34),
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            BackColor = isRequestsTab ? Orange : OliveDark,
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand
+        };
+        btnReqTab.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(btnReqTab, 10);
+        btnReqTab.Click += (_, _) => ShowAdopterRequests();
+
+        switchContainer.Controls.AddRange(new Control[] { btnBrowseTab, btnReqTab });
+        hero.Controls.AddRange(new Control[] { emblem, pillPortal, lblTitle, lblSub, switchContainer });
+        return hero;
     }
 
-    private static Panel MakeCategoryCard(string title, string desc, string cta, Point loc, Action onClick)
-    {
-        var p = new Panel { Location = loc, Size = new Size(452, 150), BackColor = CardBg };
-        p.Controls.Add(new Label { Text = title, Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(20, 18), AutoSize = true });
-        p.Controls.Add(new Label { Text = desc, Font = new Font("Segoe UI", 9), ForeColor = Color.DimGray, Location = new Point(20, 52), Size = new Size(410, 42) });
-        var btn = new Button { Text = cta, Location = new Point(20, 100), Size = new Size(165, 34), BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 9, FontStyle.Bold), FlatStyle = FlatStyle.Flat };
-        btn.FlatAppearance.BorderSize = 0;
-        btn.Click += (_, _) => onClick();
-        p.Controls.Add(btn);
-        return p;
-    }
-
-    private void ShowAdopterBrowse(string species)
+    private void ShowAdopterGallery()
     {
         _contentHost.Controls.Clear();
-        var lblHeader = new Label { Text = "All Shelter Animals", Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = DarkText, Location = new Point(22, 18), AutoSize = true };
-        var txtSearch = new TextBox { PlaceholderText = "Filter by name, breed, size, or coat color...", Location = new Point(22, 58), Width = 420, Font = new Font("Segoe UI", 10) };
-        var cboSpecies = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(455, 58), Width = 130, Font = new Font("Segoe UI", 10) };
-        cboSpecies.Items.AddRange(new object[] { "All", "Dog", "Cat" });
-        cboSpecies.SelectedItem = species;
+        var allAnimals = _manager.GetAllAnimals();
+        int totalCount = allAnimals.Count;
+        int dogCount = allAnimals.Count(a => a is Dog);
+        int catCount = allAnimals.Count(a => a is Cat);
+        int reqCount = _manager.GetAllAdoptions().Count;
 
-        var flow = new FlowLayoutPanel { Location = new Point(22, 100), Size = new Size(930, 560), AutoScroll = true };
+        var hero = BuildAdopterHero(isRequestsTab: false, totalCount, reqCount);
 
-        void RenderCards()
+        var cardAll = BuildFilterCard(
+            "ALL RESCUES", "Dogs & Cats", $"{totalCount} total animals", "🐾",
+            new Point(36, 184), _adopterSpeciesFilter == "All",
+            () => { _adopterSpeciesFilter = "All"; ShowAdopterGallery(); });
+
+        var cardDogs = BuildFilterCard(
+            "DOGS SECTION", "Adopt a Dog", $"{dogCount} registered dogs", "🐕",
+            new Point(434, 184), _adopterSpeciesFilter == "Dog",
+            () => { _adopterSpeciesFilter = "Dog"; ShowAdopterGallery(); });
+
+        var cardCats = BuildFilterCard(
+            "CATS SECTION", "Adopt a Cat", $"{catCount} registered cats", "🐈",
+            new Point(832, 184), _adopterSpeciesFilter == "Cat",
+            () => { _adopterSpeciesFilter = "Cat"; ShowAdopterGallery(); });
+
+        var searchBarBox = new Panel
         {
-            flow.Controls.Clear();
-            var pets = _manager.SearchAnimals(txtSearch.Text, cboSpecies.Text, AnimalStatus.Available);
+            Location = new Point(36, 286),
+            Size = new Size(1170, 58),
+            BackColor = CardBg
+        };
+        ApplyRoundedRegion(searchBarBox, 12);
+        searchBarBox.Paint += (_, e) => DrawRoundedBorder(e.Graphics, searchBarBox.ClientRectangle, 12, BorderWarm, 1);
+
+        var inputWrap = new Panel
+        {
+            Location = new Point(14, 10),
+            Size = new Size(985, 38),
+            BackColor = Color.White
+        };
+        ApplyRoundedRegion(inputWrap, 8);
+        inputWrap.Paint += (_, e) => DrawRoundedBorder(e.Graphics, inputWrap.ClientRectangle, 8, BorderWarm, 1);
+
+        var lblSearchIcon = new Label
+        {
+            Text = "🔍",
+            Font = new Font("Segoe UI Emoji", 10),
+            ForeColor = Color.Gray,
+            Location = new Point(10, 8),
+            AutoSize = true
+        };
+
+        var txtSearch = new TextBox
+        {
+            Text = _adopterSearchText,
+            PlaceholderText = "Search by name, breed, size (Small/Medium/Large), or coat color...",
+            BorderStyle = BorderStyle.None,
+            BackColor = Color.White,
+            ForeColor = DarkText,
+            Font = new Font("Segoe UI", 10),
+            Location = new Point(45, 8),
+            Width = 930
+        };
+        inputWrap.Controls.AddRange(new Control[] { lblSearchIcon, txtSearch });
+
+        var availWrap = new Panel
+        {
+            Location = new Point(1012, 10),
+            Size = new Size(144, 38),
+            BackColor = Color.White
+        };
+        ApplyRoundedRegion(availWrap, 8);
+        availWrap.Paint += (_, e) => DrawRoundedBorder(e.Graphics, availWrap.ClientRectangle, 8, BorderWarm, 1);
+
+        var chkAvailable = new CheckBox
+        {
+            Text = "Available Only",
+            Checked = _adopterAvailableOnly,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(14, 8),
+            AutoSize = true,
+            Cursor = Cursors.Hand
+        };
+        availWrap.Controls.Add(chkAvailable);
+
+        searchBarBox.Controls.AddRange(new Control[] { inputWrap, availWrap });
+
+        var galleryFlow = new FlowLayoutPanel
+        {
+            Location = new Point(36, 360),
+            Size = new Size(1190, 520),
+            BackColor = CreamBg,
+            WrapContents = true,
+            AutoScroll = false
+        };
+
+        void RenderPetCards()
+        {
+            galleryFlow.Controls.Clear();
+            AnimalStatus? statusFilter = _adopterAvailableOnly ? AnimalStatus.Available : null;
+            var pets = _manager.SearchAnimals(txtSearch.Text, _adopterSpeciesFilter, statusFilter);
+
+            int rows = Math.Max(1, (int)Math.Ceiling(pets.Count / 3.0));
+            galleryFlow.Height = rows * 372 + 20;
+
             foreach (var pet in pets)
             {
-                var card = new Panel { Size = new Size(285, 225), Margin = new Padding(0, 0, 18, 18), BackColor = CardBg };
-                card.Controls.Add(new Label { Text = $"● {pet.Status}   [{pet.AnimalId}]", Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = GreenLeaf, Location = new Point(14, 12), AutoSize = true });
-                card.Controls.Add(new Label { Text = $"{(pet is Dog ? "🐶" : "🐱")} {pet.Name}", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(14, 42), AutoSize = true });
-                card.Controls.Add(new Label { Text = $"{pet.Breed}\n{FormatAnimalAge(pet)} • {pet.Gender}", Font = new Font("Segoe UI", 9), ForeColor = Color.DimGray, Location = new Point(14, 76), Size = new Size(255, 42) });
+                galleryFlow.Controls.Add(BuildPetGalleryCard(pet));
+            }
 
-                string attr = pet is Dog d ? $"Size: {d.Size}" : pet is Cat c ? $"Color: {c.Color}" : "";
-                card.Controls.Add(new Label { Text = attr, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = DarkText, BackColor = InputBg, Location = new Point(14, 125), Size = new Size(160, 24), TextAlign = ContentAlignment.MiddleCenter });
-
-                var btnView = new Button { Text = "View Profile", Location = new Point(14, 168), Size = new Size(120, 36), BackColor = InputBg, ForeColor = DarkText, Font = new Font("Segoe UI", 9, FontStyle.Bold), FlatStyle = FlatStyle.Flat };
-                btnView.FlatAppearance.BorderSize = 0;
-                btnView.Click += (_, _) => { _selectedPetForProfile = pet; ShowPetProfile(pet); };
-
-                var btnAdopt = new Button { Text = "Adopt", Location = new Point(145, 168), Size = new Size(120, 36), BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 9, FontStyle.Bold), FlatStyle = FlatStyle.Flat };
-                btnAdopt.FlatAppearance.BorderSize = 0;
-                btnAdopt.Click += (_, _) => { _selectedPetForProfile = pet; ShowAdoptionForm(pet); };
-
-                card.Controls.AddRange(new Control[] { btnView, btnAdopt });
-                flow.Controls.Add(card);
+            if (pets.Count == 0)
+            {
+                galleryFlow.Controls.Add(new Label
+                {
+                    Text = "No shelter pets match your current filter.",
+                    Font = new Font("Segoe UI", 11, FontStyle.Bold),
+                    ForeColor = Color.DimGray,
+                    Padding = new Padding(12, 20, 0, 0),
+                    AutoSize = true
+                });
             }
         }
 
-        txtSearch.TextChanged += (_, _) => RenderCards();
-        cboSpecies.SelectedIndexChanged += (_, _) => RenderCards();
-        RenderCards();
+        txtSearch.TextChanged += (_, _) =>
+        {
+            _adopterSearchText = txtSearch.Text;
+            RenderPetCards();
+        };
+        chkAvailable.CheckedChanged += (_, _) =>
+        {
+            _adopterAvailableOnly = chkAvailable.Checked;
+            RenderPetCards();
+        };
 
-        _contentHost.Controls.AddRange(new Control[] { lblHeader, txtSearch, cboSpecies, flow });
+        RenderPetCards();
+        _contentHost.Controls.AddRange(new Control[] { hero, cardAll, cardDogs, cardCats, searchBarBox, galleryFlow });
     }
 
-    private void ShowPetProfile(Animal? pet)
+    private Panel BuildFilterCard(string eyebrow, string title, string sub, string icon, Point loc, bool active, Action onClick)
     {
-        if (pet == null)
+        var card = new Panel
         {
-            ShowAdopterBrowse("All");
-            return;
+            Location = loc,
+            Size = new Size(374, 86),
+            BackColor = active ? ColorTranslator.FromHtml("#FFFBF2") : CardBg,
+            Cursor = Cursors.Hand
+        };
+        ApplyRoundedRegion(card, 12);
+        card.Paint += (_, e) => DrawRoundedBorder(
+            e.Graphics,
+            card.ClientRectangle,
+            12,
+            active ? Orange : BorderWarm,
+            active ? 2 : 1);
+
+        var lblEyebrow = new Label
+        {
+            Text = eyebrow,
+            Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
+            ForeColor = AmberText,
+            Location = new Point(18, 12),
+            AutoSize = true,
+            Cursor = Cursors.Hand
+        };
+        var lblTitle = new Label
+        {
+            Text = title,
+            Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(16, 30),
+            AutoSize = true,
+            Cursor = Cursors.Hand
+        };
+        var lblSub = new Label
+        {
+            Text = sub,
+            Font = new Font("Segoe UI", 8.5f),
+            ForeColor = Color.DimGray,
+            Location = new Point(18, 56),
+            AutoSize = true,
+            Cursor = Cursors.Hand
+        };
+        var lblIcon = new Label
+        {
+            Text = icon,
+            Font = new Font("Segoe UI Emoji", 20),
+            Location = new Point(290, 22),
+            AutoSize = true,
+            Cursor = Cursors.Hand
+        };
+
+        card.Click += (_, _) => onClick();
+        foreach (Control c in new Control[] { lblEyebrow, lblTitle, lblSub, lblIcon })
+            c.Click += (_, _) => onClick();
+
+        card.Controls.AddRange(new Control[] { lblEyebrow, lblTitle, lblSub, lblIcon });
+        return card;
+    }
+
+    private Panel BuildPetGalleryCard(Animal pet)
+    {
+        var card = new Panel
+        {
+            Size = new Size(374, 354),
+            Margin = new Padding(0, 0, 22, 22),
+            BackColor = CardBg
+        };
+        ApplyRoundedRegion(card, 14);
+        card.Paint += (_, e) => DrawRoundedBorder(e.Graphics, card.ClientRectangle, 14, BorderWarm, 1);
+
+        var topVisual = new Panel
+        {
+            Location = new Point(1, 1),
+            Size = new Size(372, 134),
+            BackColor = CardHeaderCream
+        };
+
+        bool isAvail = pet.Status == AnimalStatus.Available;
+        bool isCare = pet.Status == AnimalStatus.UnderCare;
+
+        string statusLabel = isAvail ? "• Available" : isCare ? "• Under Care" : "• Adopted";
+        Color statusBg = isAvail ? GreenPillBg : isCare ? AmberPillBg : ColorTranslator.FromHtml("#E6E4DC");
+        Color statusFg = isAvail ? GreenLeaf : isCare ? AmberText : Color.DimGray;
+
+        var pillStatus = new Label
+        {
+            Text = statusLabel,
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            BackColor = statusBg,
+            ForeColor = statusFg,
+            Location = new Point(14, 12),
+            Size = new Size(92, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillStatus, 11);
+
+        var pillId = new Label
+        {
+            Text = $"{pet.GetAnimalType()} • {pet.AnimalId}",
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            BackColor = OliveDark,
+            ForeColor = Color.White,
+            Location = new Point(256, 12),
+            Size = new Size(102, 22),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillId, 10);
+
+        var lblAvatar = new Label
+        {
+            Text = pet is Dog ? "🐕" : "🐈",
+            Font = new Font("Segoe UI Emoji", 34),
+            Location = new Point(150, 42),
+            AutoSize = true
+        };
+        topVisual.Controls.AddRange(new Control[] { pillStatus, pillId, lblAvatar });
+
+        var lblName = new Label
+        {
+            Text = pet.Name,
+            Font = new Font("Segoe UI", 14, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(16, 148),
+            AutoSize = true
+        };
+
+        var pillAgeGender = new Label
+        {
+            Text = $"{FormatAnimalAge(pet, shortForm: true)} • {pet.Gender}",
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            BackColor = InputBg,
+            ForeColor = DarkText,
+            Location = new Point(244, 150),
+            Size = new Size(114, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillAgeGender, 8);
+
+        var lblBreed = new Label
+        {
+            Text = pet.Breed,
+            Font = new Font("Segoe UI", 9),
+            ForeColor = Color.DimGray,
+            Location = new Point(18, 176),
+            AutoSize = true
+        };
+
+        string attrText = pet is Dog d ? $"Size: {d.Size}" : pet is Cat c ? $"Color: {c.Color}" : "";
+        var pillAttr = new Label
+        {
+            Text = "  " + attrText + "  ",
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            BackColor = AmberPillBg,
+            ForeColor = AmberText,
+            Location = new Point(18, 204),
+            AutoSize = true,
+            Padding = new Padding(4, 3, 4, 3)
+        };
+
+        var pillVacc = new Label
+        {
+            Text = "  Vaccinated  ",
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            BackColor = GreenPillBg,
+            ForeColor = GreenLeaf,
+            Location = new Point(pillAttr.Right + 135, 204),
+            AutoSize = true,
+            Padding = new Padding(4, 3, 4, 3)
+        };
+
+        var lblNotes = new Label
+        {
+            Text = pet.HealthNotes,
+            Font = new Font("Segoe UI", 8.8f),
+            ForeColor = Color.DimGray,
+            Location = new Point(18, 236),
+            Size = new Size(338, 48)
+        };
+
+        var btnView = new Button
+        {
+            Text = "View Profile",
+            Location = new Point(18, 298),
+            Size = new Size(162, 38),
+            BackColor = Color.White,
+            ForeColor = DarkText,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        btnView.FlatAppearance.BorderColor = BorderWarm;
+        btnView.FlatAppearance.BorderSize = 1;
+        btnView.Click += (_, _) =>
+        {
+            _selectedPetForProfile = pet;
+            ShowPetProfileModal(pet);
+        };
+
+        var btnAdopt = new Button
+        {
+            Text = isAvail ? $"♡  Adopt {pet.Name}" : (isCare ? "Under Care" : "Adopted"),
+            Location = new Point(192, 298),
+            Size = new Size(164, 38),
+            BackColor = isAvail ? Orange : InputBg,
+            ForeColor = isAvail ? Color.White : Color.Gray,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Enabled = isAvail,
+            Cursor = isAvail ? Cursors.Hand : Cursors.Default
+        };
+        btnAdopt.FlatAppearance.BorderSize = 0;
+        btnAdopt.Click += (_, _) => { _selectedPetForProfile = pet; ShowAdoptionForm(pet); };
+
+        card.Controls.AddRange(new Control[]
+        {
+            topVisual, lblName, pillAgeGender, lblBreed, pillAttr, pillVacc, lblNotes, btnView, btnAdopt
+        });
+        return card;
+    }
+
+    private void ShowPetProfileModal(Animal pet)
+    {
+        using var modal = new Form
+        {
+            Text = $"{pet.GetAnimalType().ToUpper()} PROFILE — {pet.AnimalId}",
+            Size = new Size(575, 365),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.None,
+            BackColor = CardBg
+        };
+        ApplyRoundedRegion(modal, 16);
+        modal.Paint += (_, e) => DrawRoundedBorder(e.Graphics, modal.ClientRectangle, 16, BorderWarm, 1);
+
+        var header = new Panel
+        {
+            Location = new Point(0, 0),
+            Size = new Size(575, 46),
+            BackColor = Olive
+        };
+
+        var lblHeaderTitle = new Label
+        {
+            Text = $"{pet.GetAnimalType().ToUpper()} PROFILE",
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = ColorTranslator.FromHtml("#EEB03C"),
+            Location = new Point(18, 13),
+            AutoSize = true
+        };
+
+        var pillHeaderId = new Label
+        {
+            Text = pet.AnimalId,
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = OliveDark,
+            Location = new Point(132, 11),
+            Size = new Size(64, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillHeaderId, 6);
+
+        var btnCloseX = new Button
+        {
+            Text = "✕",
+            Font = new Font("Segoe UI", 10, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = Olive,
+            FlatStyle = FlatStyle.Flat,
+            Size = new Size(34, 34),
+            Location = new Point(528, 6),
+            Cursor = Cursors.Hand
+        };
+        btnCloseX.FlatAppearance.BorderSize = 0;
+        btnCloseX.Click += (_, _) => modal.Close();
+
+        header.Controls.AddRange(new Control[] { lblHeaderTitle, pillHeaderId, btnCloseX });
+
+        var avatarBox = new Panel
+        {
+            Location = new Point(22, 66),
+            Size = new Size(106, 106),
+            BackColor = CardHeaderCream
+        };
+        ApplyRoundedRegion(avatarBox, 12);
+        avatarBox.Controls.Add(new Label
+        {
+            Text = pet is Dog ? "🐕" : "🐈",
+            Font = new Font("Segoe UI Emoji", 36),
+            Location = new Point(20, 22),
+            AutoSize = true
+        });
+
+        var lblName = new Label
+        {
+            Text = pet.Name,
+            Font = new Font("Segoe UI", 18, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(144, 64),
+            AutoSize = true
+        };
+
+        bool isAvail = pet.Status == AnimalStatus.Available;
+        bool isCare = pet.Status == AnimalStatus.UnderCare;
+        var pillStatus = new Label
+        {
+            Text = isAvail ? "• Available" : isCare ? "• Under Care" : "• Adopted",
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            BackColor = isAvail ? GreenPillBg : isCare ? AmberPillBg : InputBg,
+            ForeColor = isAvail ? GreenLeaf : isCare ? AmberText : Color.DimGray,
+            Location = new Point(256, 70),
+            Size = new Size(92, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillStatus, 11);
+
+        var lblBreed = new Label
+        {
+            Text = pet.Breed,
+            Font = new Font("Segoe UI", 9.5f),
+            ForeColor = Color.DimGray,
+            Location = new Point(146, 98),
+            AutoSize = true
+        };
+
+        var pillAge = new Label
+        {
+            Text = $"Age: {FormatAnimalAge(pet, shortForm: true)}",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            BackColor = InputBg,
+            Location = new Point(146, 132),
+            Size = new Size(88, 26),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillAge, 7);
+
+        var pillGender = new Label
+        {
+            Text = $"Gender: {pet.Gender}",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            BackColor = InputBg,
+            Location = new Point(242, 132),
+            Size = new Size(106, 26),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(pillGender, 7);
+
+        string specLabel = pet is Dog d ? $"Size: {d.Size}" : $"Color: {((Cat)pet).Color}";
+        var pillSpec = new Label
+        {
+            Text = "  " + specLabel + "  ",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = AmberText,
+            BackColor = AmberPillBg,
+            Location = new Point(356, 132),
+            AutoSize = true,
+            Padding = new Padding(4, 4, 4, 4)
+        };
+
+        var healthCard = new Panel
+        {
+            Location = new Point(22, 188),
+            Size = new Size(530, 108),
+            BackColor = ColorTranslator.FromHtml("#FAF7F0")
+        };
+        ApplyRoundedRegion(healthCard, 12);
+        healthCard.Paint += (_, e) => DrawRoundedBorder(e.Graphics, healthCard.ClientRectangle, 12, BorderWarm, 1);
+
+        healthCard.Controls.Add(new Label
+        {
+            Text = "🩺  HEALTH & CARE NOTES",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = GreenLeaf,
+            Location = new Point(16, 12),
+            AutoSize = true
+        });
+        healthCard.Controls.Add(new Label
+        {
+            Text = pet.HealthNotes,
+            Font = new Font("Segoe UI", 9.2f),
+            ForeColor = DarkText,
+            Location = new Point(18, 36),
+            Size = new Size(494, 38)
+        });
+        healthCard.Controls.Add(new Label
+        {
+            Text = $"Date Admitted: {pet.DateAdmitted:yyyy-MM-dd}",
+            Font = new Font("Segoe UI", 8.2f),
+            ForeColor = Color.DimGray,
+            Location = new Point(18, 78),
+            AutoSize = true
+        });
+
+        var btnClose = new Button
+        {
+            Text = "Close",
+            Location = new Point(476, 310),
+            Size = new Size(76, 36),
+            BackColor = InputBg,
+            ForeColor = DarkText,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        btnClose.FlatAppearance.BorderColor = BorderWarm;
+        btnClose.FlatAppearance.BorderSize = 1;
+        btnClose.Click += (_, _) => modal.Close();
+
+        modal.Controls.AddRange(new Control[]
+        {
+            header, avatarBox, lblName, pillStatus, lblBreed,
+            pillAge, pillGender, pillSpec, healthCard, btnClose
+        });
+
+        modal.ShowDialog(this);
+    }
+
+    private void ShowAdopterRequests()
+    {
+        _contentHost.Controls.Clear();
+        var allAnimals = _manager.GetAllAnimals();
+        var adoptions = _manager.GetAllAdoptions();
+        var hero = BuildAdopterHero(isRequestsTab: true, allAnimals.Count, adoptions.Count);
+
+        var tableCard = new Panel
+        {
+            Location = new Point(36, 186),
+            Size = new Size(1170, 520),
+            BackColor = CardBg
+        };
+        ApplyRoundedRegion(tableCard, 14);
+        tableCard.Paint += (_, e) => DrawRoundedBorder(e.Graphics, tableCard.ClientRectangle, 14, BorderWarm, 1);
+
+        tableCard.Controls.Add(new Label
+        {
+            Text = "Submitted Adoption Applications",
+            Font = new Font("Segoe UI", 15, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(26, 20),
+            AutoSize = true
+        });
+        tableCard.Controls.Add(new Label
+        {
+            Text = "Track your adoption requests and see when they are pending, approved, or completed.",
+            Font = new Font("Segoe UI", 9),
+            ForeColor = Color.DimGray,
+            Location = new Point(28, 50),
+            AutoSize = true
+        });
+
+        var btnBack = new Button
+        {
+            Text = "← Back to Pet Gallery",
+            Location = new Point(968, 24),
+            Size = new Size(174, 36),
+            BackColor = InputBg,
+            ForeColor = DarkText,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        btnBack.FlatAppearance.BorderColor = BorderWarm;
+        btnBack.FlatAppearance.BorderSize = 1;
+        btnBack.Click += (_, _) => ShowAdopterGallery();
+        tableCard.Controls.Add(btnBack);
+
+        var headerBar = new Panel
+        {
+            Location = new Point(26, 92),
+            Size = new Size(1116, 38),
+            BackColor = InputBg
+        };
+        headerBar.Controls.Add(new Label { Text = "TRANSACTION ID", Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(16, 11), AutoSize = true });
+        headerBar.Controls.Add(new Label { Text = "ANIMAL", Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(220, 11), AutoSize = true });
+        headerBar.Controls.Add(new Label { Text = "ADOPTER", Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(540, 11), AutoSize = true });
+        headerBar.Controls.Add(new Label { Text = "DATE", Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(790, 11), AutoSize = true });
+        headerBar.Controls.Add(new Label { Text = "STATUS", Font = new Font("Segoe UI", 8.2f, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(960, 11), AutoSize = true });
+        tableCard.Controls.Add(headerBar);
+
+        var rowsFlow = new FlowLayoutPanel
+        {
+            Location = new Point(26, 134),
+            Size = new Size(1116, 360),
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true
+        };
+
+        foreach (var trx in adoptions)
+        {
+            var animal = _manager.GetAnimalById(trx.AnimalId);
+            var row = new Panel
+            {
+                Size = new Size(1095, 68),
+                BackColor = CardBg,
+                Margin = new Padding(0)
+            };
+            row.Paint += (_, e) =>
+            {
+                using var pen = new Pen(BorderWarm, 1);
+                e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1);
+            };
+
+            row.Controls.Add(new Label
+            {
+                Text = trx.AdoptionId,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold),
+                ForeColor = DarkText,
+                Location = new Point(16, 23),
+                AutoSize = true
+            });
+
+            var badge = new Label
+            {
+                Text = animal is Cat ? "🐈" : "🐕",
+                Font = new Font("Segoe UI Emoji", 14),
+                BackColor = CardHeaderCream,
+                Location = new Point(220, 15),
+                Size = new Size(38, 38),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            ApplyRoundedRegion(badge, 8);
+
+            row.Controls.Add(badge);
+            row.Controls.Add(new Label
+            {
+                Text = trx.AnimalName,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold),
+                ForeColor = DarkText,
+                Location = new Point(268, 14),
+                AutoSize = true
+            });
+            row.Controls.Add(new Label
+            {
+                Text = animal?.Breed ?? trx.AnimalId,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.DimGray,
+                Location = new Point(268, 35),
+                AutoSize = true
+            });
+
+            row.Controls.Add(new Label
+            {
+                Text = trx.AdopterName,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold),
+                ForeColor = DarkText,
+                Location = new Point(540, 14),
+                AutoSize = true
+            });
+            row.Controls.Add(new Label
+            {
+                Text = trx.AdopterContact,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.DimGray,
+                Location = new Point(540, 35),
+                AutoSize = true
+            });
+
+            row.Controls.Add(new Label
+            {
+                Text = trx.AdoptionDate.ToString("yyyy-MM-dd"),
+                Font = new Font("Segoe UI", 9.5f),
+                ForeColor = Color.DimGray,
+                Location = new Point(790, 23),
+                AutoSize = true
+            });
+
+            bool isCompleted = trx.Status == AdoptionStatus.Completed;
+            bool isCancelled = trx.Status == AdoptionStatus.Cancelled;
+            var pillStatus = new Label
+            {
+                Text = $"• {trx.Status}",
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                BackColor = isCompleted ? GreenPillBg : isCancelled ? InputBg : AmberPillBg,
+                ForeColor = isCompleted ? GreenLeaf : isCancelled ? Color.DimGray : AmberText,
+                Location = new Point(960, 20),
+                Size = new Size(106, 26),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            ApplyRoundedRegion(pillStatus, 12);
+            row.Controls.Add(pillStatus);
+
+            rowsFlow.Controls.Add(row);
         }
 
-        _contentHost.Controls.Clear();
-        var card = new Panel { Location = new Point(22, 24), Size = new Size(900, 430), BackColor = CardBg };
-        card.Controls.Add(new Label { Text = $"{pet.GetAnimalType().ToUpper()}  •  Record ID: {pet.AnimalId}", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Olive, Location = new Point(30, 24), AutoSize = true });
-        card.Controls.Add(new Label { Text = $"{(pet is Dog ? "🐶" : "🐱")}  {pet.Name}", Font = new Font("Segoe UI", 24, FontStyle.Bold), ForeColor = DarkText, Location = new Point(26, 52), AutoSize = true });
-        card.Controls.Add(new Label { Text = $"{pet.Breed}   |   Age: {FormatAnimalAge(pet)}   |   Gender: {pet.Gender}   |   {(pet is Dog d ? $"Size: {d.Size}" : $"Color: {((Cat)pet).Color}")}", Font = new Font("Segoe UI", 10.5f), ForeColor = Color.DimGray, Location = new Point(30, 106), AutoSize = true });
-        card.Controls.Add(new Label { Text = $"Admitted on: {pet.DateAdmitted:yyyy-MM-dd}   |   Status: {pet.Status}", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = GreenLeaf, Location = new Point(30, 140), AutoSize = true });
-
-        var notesBox = new Panel { Location = new Point(30, 180), Size = new Size(830, 130), BackColor = ColorTranslator.FromHtml("#EEF1E6") };
-        notesBox.Controls.Add(new Label { Text = "🩺 Health & Care Notes\n\n" + pet.HealthNotes, Font = new Font("Segoe UI", 10), ForeColor = DarkText, Location = new Point(18, 16), Size = new Size(790, 96) });
-
-        var btnApply = new Button { Text = $"♡ Apply to Adopt {pet.Name}", Location = new Point(30, 336), Size = new Size(830, 48), BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 11, FontStyle.Bold), FlatStyle = FlatStyle.Flat, Enabled = pet.IsAvailable() };
-        btnApply.FlatAppearance.BorderSize = 0;
-        btnApply.Click += (_, _) => ShowAdoptionForm(pet);
-
-        card.Controls.AddRange(new Control[] { notesBox, btnApply });
-        _contentHost.Controls.Add(card);
+        tableCard.Controls.Add(rowsFlow);
+        _contentHost.Controls.AddRange(new Control[] { hero, tableCard });
     }
 
     private void ShowAdoptionForm(Animal? preselected)
@@ -349,11 +1115,29 @@ public class MainForm : Form
         _contentHost.Controls.Clear();
         var available = _manager.GetAllAnimals().Where(a => a.IsAvailable()).ToList();
 
-        var formCard = new Panel { Location = new Point(22, 20), Size = new Size(580, 560), BackColor = CardBg };
-        formCard.Controls.Add(new Label { Text = "Adoption Application", Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = DarkText, Location = new Point(26, 20), AutoSize = true });
-        formCard.Controls.Add(new Label { Text = "Complete your adopter profile below. Your request will be saved to MySQL for Shelter Staff review.", Font = new Font("Segoe UI", 9), ForeColor = Color.DimGray, Location = new Point(26, 56), Size = new Size(520, 34) });
+        var formCard = new Panel { Location = new Point(36, 20), Size = new Size(640, 575), BackColor = CardBg };
+        ApplyRoundedRegion(formCard, 14);
+        formCard.Paint += (_, e) => DrawRoundedBorder(e.Graphics, formCard.ClientRectangle, 14, BorderWarm, 1);
 
-        var cboPet = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(26, 120), Width = 520, Font = new Font("Segoe UI", 10) };
+        var btnBack = new Button
+        {
+            Text = "← Back to Gallery",
+            Location = new Point(470, 22),
+            Size = new Size(142, 34),
+            BackColor = InputBg,
+            ForeColor = DarkText,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        btnBack.FlatAppearance.BorderSize = 0;
+        btnBack.Click += (_, _) => ShowAdopterGallery();
+        formCard.Controls.Add(btnBack);
+
+        formCard.Controls.Add(new Label { Text = "Adoption Application", Font = new Font("Segoe UI", 18, FontStyle.Bold), ForeColor = DarkText, Location = new Point(26, 20), AutoSize = true });
+        formCard.Controls.Add(new Label { Text = "Complete your adopter profile below. Your request will be saved to MySQL for Shelter Staff review.", Font = new Font("Segoe UI", 9), ForeColor = Color.DimGray, Location = new Point(26, 56), Size = new Size(580, 34) });
+
+        var cboPet = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(26, 120), Width = 586, Font = new Font("Segoe UI", 10) };
         foreach (var a in available) cboPet.Items.Add(new ComboItem($"{a.Name} ({a.GetAnimalType()} / {a.Breed})", a.AnimalId));
         if (cboPet.Items.Count > 0)
         {
@@ -367,7 +1151,7 @@ public class MainForm : Form
         var txtAddress = AddFormField(formCard, "Complete Home Address *", 299, current?.Address ?? "");
         var txtNotes = AddFormField(formCard, "Home Environment / Notes (Optional)", 366, "");
 
-        var btnSubmit = new Button { Text = "➤ Submit Adoption Application", Location = new Point(26, 450), Size = new Size(520, 46), BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), FlatStyle = FlatStyle.Flat };
+        var btnSubmit = new Button { Text = "➤ Submit Adoption Application", Location = new Point(26, 455), Size = new Size(586, 46), BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
         btnSubmit.FlatAppearance.BorderSize = 0;
         btnSubmit.Click += (_, _) =>
         {
@@ -390,7 +1174,7 @@ public class MainForm : Form
 
             string trxId = _manager.SubmitAdoptionApplication(chosen.Value, adopter, txtNotes.Text);
             MessageBox.Show($"Application recorded in MySQL!\nTransaction ID: {trxId}\nStatus: Pending", "Application Submitted", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            ShowAdopterBrowse("All");
+            ShowAdopterRequests();
         };
 
         formCard.Controls.Add(new Label { Text = "Select Available Pet *", Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = DarkText, Location = new Point(26, 98), AutoSize = true });
@@ -419,31 +1203,9 @@ public class MainForm : Form
     private static Panel MakeKpiCard(string title, string count, string sub, Color accent, int left)
     {
         var p = new Panel { Location = new Point(left, 0), Size = new Size(218, 102), BackColor = CardBg };
-        p.Controls.Add(new Label
-        {
-            Text = title,
-            Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            ForeColor = Color.DimGray,
-            Location = new Point(14, 10),
-            AutoSize = true
-        });
-        p.Controls.Add(new Label
-        {
-            Text = count,
-            Font = new Font("Segoe UI", 20, FontStyle.Bold),
-            ForeColor = accent,
-            Location = new Point(12, 30),
-            AutoSize = true
-        });
-        p.Controls.Add(new Label
-        {
-            Text = sub,
-            Font = new Font("Segoe UI", 8.5f),
-            ForeColor = Color.DimGray,
-            Location = new Point(14, 72),
-            Size = new Size(192, 22),
-            AutoSize = false
-        });
+        p.Controls.Add(new Label { Text = title, Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Color.DimGray, Location = new Point(14, 10), AutoSize = true });
+        p.Controls.Add(new Label { Text = count, Font = new Font("Segoe UI", 20, FontStyle.Bold), ForeColor = accent, Location = new Point(12, 30), AutoSize = true });
+        p.Controls.Add(new Label { Text = sub, Font = new Font("Segoe UI", 8.5f), ForeColor = Color.DimGray, Location = new Point(14, 72), Size = new Size(192, 22), AutoSize = false });
         return p;
     }
 
@@ -712,6 +1474,35 @@ public class MainForm : Form
         passCard.Controls.Add(btnUpdatePass);
 
         _contentHost.Controls.AddRange(new Control[] { kpis, profileCard, passCard });
+    }
+
+    // ==================== HELPERS ====================
+
+    private static void ApplyRoundedRegion(Control control, int radius)
+    {
+        using var path = CreateRoundedPath(new Rectangle(0, 0, control.Width, control.Height), radius);
+        control.Region = new Region(path);
+    }
+
+    private static void DrawRoundedBorder(Graphics g, Rectangle bounds, int radius, Color color, float width)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var rect = new Rectangle(bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        using var path = CreateRoundedPath(rect, radius);
+        using var pen = new Pen(color, width);
+        g.DrawPath(pen, path);
+    }
+
+    private static GraphicsPath CreateRoundedPath(Rectangle rect, int radius)
+    {
+        var path = new GraphicsPath();
+        int d = radius * 2;
+        path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 
     private static TextBox AddFormField(Panel parent, string label, int top, string initial, bool isPassword = false)
