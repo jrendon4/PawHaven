@@ -11,7 +11,29 @@ public class ShelterManager
     public ShelterManager(string? connectionString = null)
     {
         _connStr = connectionString ?? DbConfig.ConnectionString;
+        EnsurePhotoColumn();
         SeedSampleDataIfEmpty();
+    }
+
+    private void EnsurePhotoColumn()
+    {
+        const string checkSql = """
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'animals'
+              AND COLUMN_NAME = 'PhotoPath'
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+
+        using var checkCmd = new MySqlCommand(checkSql, conn);
+        if (Convert.ToInt32(checkCmd.ExecuteScalar()) == 0)
+        {
+            using var alterCmd = new MySqlCommand("ALTER TABLE animals ADD COLUMN PhotoPath VARCHAR(500) NULL", conn);
+            alterCmd.ExecuteNonQuery();
+        }
     }
 
     public void SeedSampleDataIfEmpty()
@@ -91,8 +113,8 @@ public class ShelterManager
     private static void InsertAnimalInternal(MySqlConnection conn, Animal animal)
     {
         const string sql = """
-            INSERT INTO animals (AnimalId, AnimalType, Name, Species, Breed, Age, Gender, Status, HealthNotes, DateAdmitted, DogSize, CatColor)
-            VALUES (@AnimalId, @AnimalType, @Name, @Species, @Breed, @Age, @Gender, @Status, @HealthNotes, @DateAdmitted, @DogSize, @CatColor)
+            INSERT INTO animals (AnimalId, AnimalType, Name, Species, Breed, Age, Gender, Status, HealthNotes, PhotoPath, DateAdmitted, DogSize, CatColor)
+            VALUES (@AnimalId, @AnimalType, @Name, @Species, @Breed, @Age, @Gender, @Status, @HealthNotes, @PhotoPath, @DateAdmitted, @DogSize, @CatColor)
             """;
 
         string type = animal is Cat ? "Cat" : "Dog";
@@ -106,6 +128,7 @@ public class ShelterManager
         cmd.Parameters.AddWithValue("@Gender", animal.Gender);
         cmd.Parameters.AddWithValue("@Status", animal.Status.ToString());
         cmd.Parameters.AddWithValue("@HealthNotes", animal.HealthNotes);
+        cmd.Parameters.AddWithValue("@PhotoPath", string.IsNullOrWhiteSpace(animal.PhotoPath) ? DBNull.Value : animal.PhotoPath);
         cmd.Parameters.AddWithValue("@DateAdmitted", animal.DateAdmitted);
         cmd.Parameters.AddWithValue("@DogSize", animal is Dog d ? (object)d.Size : DBNull.Value);
         cmd.Parameters.AddWithValue("@CatColor", animal is Cat c ? (object)c.Color : DBNull.Value);
@@ -122,6 +145,7 @@ public class ShelterManager
                 Gender = @Gender,
                 Status = @Status,
                 HealthNotes = @HealthNotes,
+                PhotoPath = @PhotoPath,
                 DogSize = @DogSize,
                 CatColor = @CatColor
             WHERE AnimalId = @AnimalId
@@ -137,6 +161,7 @@ public class ShelterManager
         cmd.Parameters.AddWithValue("@Gender", animal.Gender);
         cmd.Parameters.AddWithValue("@Status", animal.Status.ToString());
         cmd.Parameters.AddWithValue("@HealthNotes", animal.HealthNotes);
+        cmd.Parameters.AddWithValue("@PhotoPath", string.IsNullOrWhiteSpace(animal.PhotoPath) ? DBNull.Value : animal.PhotoPath);
         cmd.Parameters.AddWithValue("@DogSize", animal is Dog d ? (object)d.Size : DBNull.Value);
         cmd.Parameters.AddWithValue("@CatColor", animal is Cat c ? (object)c.Color : DBNull.Value);
         cmd.ExecuteNonQuery();
@@ -346,6 +371,8 @@ public class ShelterManager
             ? new Cat { Color = r.IsDBNull(r.GetOrdinal("CatColor")) ? "" : r.GetString("CatColor") }
             : new Dog { Size = r.IsDBNull(r.GetOrdinal("DogSize")) ? "" : r.GetString("DogSize") };
 
+        int photoCol = r.GetOrdinal("PhotoPath");
+
         animal.AnimalId = r.GetString("AnimalId");
         animal.Name = r.GetString("Name");
         animal.Breed = r.GetString("Breed");
@@ -353,6 +380,7 @@ public class ShelterManager
         animal.Gender = r.GetString("Gender");
         animal.Status = status;
         animal.HealthNotes = r.IsDBNull(r.GetOrdinal("HealthNotes")) ? "" : r.GetString("HealthNotes");
+        animal.PhotoPath = r.IsDBNull(photoCol) ? null : r.GetString(photoCol);
         animal.DateAdmitted = r.GetDateTime("DateAdmitted");
         return animal;
     }

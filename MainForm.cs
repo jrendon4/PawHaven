@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Windows.Forms;
 using PawHaven.Models;
 using PawHaven.Services;
@@ -103,7 +104,14 @@ public class MainForm : Form
 
     private void BuildShell()
     {
-        var topBar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Olive };
+        var topBar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 52,
+            Width = ClientSize.Width,
+            BackColor = Olive
+        };
+
         topBar.Controls.Add(new Label
         {
             Text = "  🐾  PawHaven   |   Animal Shelter Management System",
@@ -113,13 +121,11 @@ public class MainForm : Form
             Location = new Point(16, 14)
         });
 
-        int rightX = 1138;
-
         var btnLogout = new Button
         {
             Text = "↪  Log Out",
-            Size = new Size(112, 32),
-            Location = new Point(rightX, 10),
+            Size = new Size(108, 32),
+            Location = new Point(topBar.Width - 124, 10),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             BackColor = Orange,
             ForeColor = Color.White,
@@ -138,7 +144,7 @@ public class MainForm : Form
             {
                 Text = "🏠  Home",
                 Size = new Size(96, 32),
-                Location = new Point(rightX - 104, 10),
+                Location = new Point(btnLogout.Left - 104, 10),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = OliveDark,
                 ForeColor = Color.White,
@@ -224,6 +230,7 @@ public class MainForm : Form
                 using var f = new AnimalForm();
                 if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
                 {
+                    f.Result.PhotoPath = f.SelectedPhotoPath;
                     _manager.AddAnimal(f.Result);
                     if (!string.IsNullOrWhiteSpace(f.Result.AnimalId))
                         _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
@@ -406,17 +413,17 @@ public class MainForm : Form
 
         var cardAll = BuildFilterCard(
             "ALL RESCUES", "Dogs & Cats", $"{totalCount} total animals", "🐾",
-            new Point(36, 184), _adopterSpeciesFilter == "All",
+            new Point(36, 180), _adopterSpeciesFilter == "All",
             () => { _adopterSpeciesFilter = "All"; ShowAdopterGallery(); });
 
         var cardDogs = BuildFilterCard(
             "DOGS SECTION", "Adopt a Dog", $"{dogCount} registered dogs", "🐕",
-            new Point(434, 184), _adopterSpeciesFilter == "Dog",
+            new Point(434, 180), _adopterSpeciesFilter == "Dog",
             () => { _adopterSpeciesFilter = "Dog"; ShowAdopterGallery(); });
 
         var cardCats = BuildFilterCard(
             "CATS SECTION", "Adopt a Cat", $"{catCount} registered cats", "🐈",
-            new Point(832, 184), _adopterSpeciesFilter == "Cat",
+            new Point(832, 180), _adopterSpeciesFilter == "Cat",
             () => { _adopterSpeciesFilter = "Cat"; ShowAdopterGallery(); });
 
         var searchBarBox = new Panel
@@ -566,6 +573,7 @@ public class MainForm : Form
             ForeColor = DarkText,
             Location = new Point(16, 30),
             AutoSize = true,
+            UseMnemonic = false,
             Cursor = Cursors.Hand
         };
         var lblSub = new Label
@@ -643,14 +651,38 @@ public class MainForm : Form
         };
         ApplyRoundedRegion(pillId, 10);
 
-        var lblAvatar = new Label
+        var rawPhoto = TryLoadPetBitmap(pet.PhotoPath);
+        if (rawPhoto != null)
         {
-            Text = pet is Dog ? "🐕" : "🐈",
-            Font = new Font("Segoe UI Emoji", 34),
-            Location = new Point(150, 42),
-            AutoSize = true
-        };
-        topVisual.Controls.AddRange(new Control[] { pillStatus, pillId, lblAvatar });
+            var bannerPhoto = CropToCover(rawPhoto, topVisual.Width, topVisual.Height);
+            rawPhoto.Dispose();
+
+            var picPet = new PictureBox
+            {
+                Image = bannerPhoto,
+                SizeMode = PictureBoxSizeMode.Normal,
+                Location = new Point(0, 0),
+                Size = topVisual.Size,
+                BackColor = CardHeaderCream
+            };
+            picPet.Disposed += (_, _) => bannerPhoto.Dispose();
+            topVisual.Controls.Add(picPet);
+        }
+        else
+        {
+            var lblAvatar = new Label
+            {
+                Text = pet is Dog ? "🐕" : "🐈",
+                Font = new Font("Segoe UI Emoji", 34),
+                Location = new Point(150, 42),
+                AutoSize = true
+            };
+            topVisual.Controls.Add(lblAvatar);
+        }
+
+        topVisual.Controls.AddRange(new Control[] { pillStatus, pillId });
+        pillStatus.BringToFront();
+        pillId.BringToFront();
 
         var lblName = new Label
         {
@@ -760,7 +792,7 @@ public class MainForm : Form
         using var modal = new Form
         {
             Text = $"{pet.GetAnimalType().ToUpper()} PROFILE — {pet.AnimalId}",
-            Size = new Size(575, 365),
+            Size = new Size(575, 375),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.None,
             BackColor = CardBg
@@ -814,18 +846,57 @@ public class MainForm : Form
 
         var avatarBox = new Panel
         {
-            Location = new Point(22, 66),
+            Location = new Point(22, 64),
             Size = new Size(106, 106),
-            BackColor = CardHeaderCream
+            BackColor = CardHeaderCream,
+            Cursor = Cursors.Hand
         };
         ApplyRoundedRegion(avatarBox, 12);
-        avatarBox.Controls.Add(new Label
+
+        var profilePhoto = TryLoadPetBitmap(pet.PhotoPath);
+        if (profilePhoto != null)
         {
-            Text = pet is Dog ? "🐕" : "🐈",
-            Font = new Font("Segoe UI Emoji", 36),
-            Location = new Point(20, 22),
-            AutoSize = true
-        });
+            var picProfile = new PictureBox
+            {
+                Image = profilePhoto,
+                SizeMode = PictureBoxSizeMode.StretchImage,
+                Location = new Point(0, 0),
+                Size = avatarBox.Size,
+                BackColor = CardHeaderCream,
+                Cursor = Cursors.Hand
+            };
+            picProfile.Disposed += (_, _) => profilePhoto.Dispose();
+            picProfile.Click += (_, _) => ShowFullPhotoModal(pet);
+            avatarBox.Controls.Add(picProfile);
+        }
+        else
+        {
+            var lblFallbackIcon = new Label
+            {
+                Text = pet is Dog ? "🐕" : "🐈",
+                Font = new Font("Segoe UI Emoji", 36),
+                Location = new Point(20, 22),
+                AutoSize = true,
+                Cursor = Cursors.Hand
+            };
+            lblFallbackIcon.Click += (_, _) => ShowFullPhotoModal(pet);
+            avatarBox.Controls.Add(lblFallbackIcon);
+        }
+
+        avatarBox.Click += (_, _) => ShowFullPhotoModal(pet);
+        avatarBox.Paint += (_, e) => DrawRoundedBorder(e.Graphics, avatarBox.ClientRectangle, 12, BorderWarm, 1);
+
+        var lblExpandPhoto = new Label
+        {
+            Text = "🔍 View Full Photo",
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            ForeColor = ColorTranslator.FromHtml("#48700D"),
+            Location = new Point(24, 173),
+            Size = new Size(104, 20),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Cursor = Cursors.Hand
+        };
+        lblExpandPhoto.Click += (_, _) => ShowFullPhotoModal(pet);
 
         var lblName = new Label
         {
@@ -895,12 +966,11 @@ public class MainForm : Form
             Padding = new Padding(0, 2, 0, 0),
             TextAlign = ContentAlignment.MiddleCenter
         };
-
         ApplyRoundedRegion(pillSpec, 7);
 
         var healthCard = new Panel
         {
-            Location = new Point(22, 205),
+            Location = new Point(22, 212),
             Size = new Size(530, 108),
             BackColor = ColorTranslator.FromHtml("#FAF7F0")
         };
@@ -935,7 +1005,7 @@ public class MainForm : Form
         var btnClose = new Button
         {
             Text = "Close",
-            Location = new Point(476, 320),
+            Location = new Point(476, 328),
             Size = new Size(76, 36),
             BackColor = InputBg,
             ForeColor = DarkText,
@@ -949,11 +1019,107 @@ public class MainForm : Form
 
         modal.Controls.AddRange(new Control[]
         {
-            header, avatarBox, lblName, pillStatus, lblBreed,
+            header, avatarBox, lblExpandPhoto, lblName, pillStatus, lblBreed,
             pillAge, pillGender, pillSpec, healthCard, btnClose
         });
 
         modal.ShowDialog(this);
+    }
+
+    private void ShowFullPhotoModal(Animal pet)
+    {
+        using var viewer = new Form
+        {
+            Text = $"{pet.Name} ({pet.AnimalId}) — Full Photo",
+            Size = new Size(640, 520),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.None,
+            BackColor = CardBg
+        };
+        ApplyRoundedRegion(viewer, 16);
+        viewer.Paint += (_, e) => DrawRoundedBorder(e.Graphics, viewer.ClientRectangle, 16, BorderWarm, 1);
+
+        var header = new Panel
+        {
+            Location = new Point(0, 0),
+            Size = new Size(640, 46),
+            BackColor = Olive
+        };
+
+        header.Controls.Add(new Label
+        {
+            Text = $"{pet.Name.ToUpper()}  •  {pet.AnimalId}",
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            ForeColor = Color.White,
+            Location = new Point(18, 13),
+            AutoSize = true
+        });
+
+        var btnCloseX = new Button
+        {
+            Text = "✕",
+            Font = new Font("Segoe UI", 10, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = Olive,
+            FlatStyle = FlatStyle.Flat,
+            Size = new Size(34, 34),
+            Location = new Point(594, 6),
+            Cursor = Cursors.Hand
+        };
+        btnCloseX.FlatAppearance.BorderSize = 0;
+        btnCloseX.Click += (_, _) => viewer.Close();
+        header.Controls.Add(btnCloseX);
+
+        var frame = new Panel
+        {
+            Location = new Point(22, 60),
+            Size = new Size(596, 396),
+            BackColor = InputBg
+        };
+        ApplyRoundedRegion(frame, 12);
+        frame.Paint += (_, e) => DrawRoundedBorder(e.Graphics, frame.ClientRectangle, 12, BorderWarm, 1);
+
+        var fullPhoto = TryLoadPetBitmap(pet.PhotoPath);
+        if (fullPhoto != null)
+        {
+            var picLarge = new PictureBox
+            {
+                Image = fullPhoto,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Location = new Point(8, 8),
+                Size = new Size(frame.Width - 16, frame.Height - 16),
+                BackColor = InputBg
+            };
+            picLarge.Disposed += (_, _) => fullPhoto.Dispose();
+            frame.Controls.Add(picLarge);
+        }
+        else
+        {
+            frame.Controls.Add(new Label
+            {
+                Text = pet is Dog ? "🐕" : "🐈",
+                Font = new Font("Segoe UI Emoji", 72),
+                Location = new Point(245, 135),
+                AutoSize = true
+            });
+        }
+
+        var btnDone = new Button
+        {
+            Text = "Close",
+            Location = new Point(526, 466),
+            Size = new Size(92, 38),
+            BackColor = Orange,
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        btnDone.FlatAppearance.BorderSize = 0;
+        btnDone.Click += (_, _) => viewer.Close();
+
+        viewer.Controls.AddRange(new Control[] { header, frame, btnDone });
+        viewer.ShowDialog(this);
     }
 
     private void ShowAdopterRequests()
@@ -1339,6 +1505,7 @@ public class MainForm : Form
             using var f = new AnimalForm();
             if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
             {
+                f.Result.PhotoPath = f.SelectedPhotoPath;
                 _manager.AddAnimal(f.Result);
                 if (!string.IsNullOrWhiteSpace(f.Result.AnimalId))
                     _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
@@ -1353,6 +1520,7 @@ public class MainForm : Form
             using var f = new AnimalForm(existing, GetAgeUnit(existing.AnimalId));
             if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
             {
+                f.Result.PhotoPath = f.SelectedPhotoPath;
                 _manager.UpdateAnimal(f.Result);
                 _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
                 LoadGrid();
@@ -1511,6 +1679,40 @@ public class MainForm : Form
     }
 
     // ==================== HELPERS ====================
+
+    private static Bitmap? TryLoadPetBitmap(string? photoPath)
+    {
+        if (string.IsNullOrWhiteSpace(photoPath) || !File.Exists(photoPath))
+            return null;
+
+        try
+        {
+            using var stream = File.OpenRead(photoPath);
+            using var img = Image.FromStream(stream);
+            return new Bitmap(img);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static Bitmap CropToCover(Bitmap source, int targetWidth, int targetHeight)
+    {
+        var result = new Bitmap(targetWidth, targetHeight);
+        using var g = Graphics.FromImage(result);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        float scale = Math.Max((float)targetWidth / source.Width, (float)targetHeight / source.Height);
+        float scaledW = source.Width * scale;
+        float scaledH = source.Height * scale;
+        float offsetX = (targetWidth - scaledW) / 2f;
+        float offsetY = (targetHeight - scaledH) / 2f;
+
+        g.DrawImage(source, offsetX, offsetY, scaledW, scaledH);
+        return result;
+    }
 
     private static void ApplyRoundedRegion(Control control, int radius)
     {

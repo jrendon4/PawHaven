@@ -49,6 +49,7 @@ public abstract class Animal
     public string Gender { get; set; } = "Unknown";
     public AnimalStatus Status { get; set; } = AnimalStatus.Available;
     public string HealthNotes { get; set; } = "";
+    public string? PhotoPath { get; set; }
     public DateTime DateAdmitted { get; set; } = DateTime.Now;
 
     public bool IsAvailable() => Status == AnimalStatus.Available;
