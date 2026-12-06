@@ -26,15 +26,16 @@ public class RoleSelectionForm : Form
     private void BuildUi()
     {
         var topBar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Olive };
+        var topLogo = BrandLogo.CreatePictureBox(new Point(8, 6), new Size(40, 40));
         var lblTop = new Label
         {
-            Text = "  🐾  PawHaven",
+            Text = "PawHaven",
             Font = new Font("Segoe UI", 13, FontStyle.Bold),
             ForeColor = Color.White,
             AutoSize = true,
-            Location = new Point(16, 13)
+            Location = new Point(56, 13)
         };
-        topBar.Controls.Add(lblTop);
+        topBar.Controls.AddRange(new Control[] { topLogo, lblTop });
 
         var centerCard = new Panel
         {

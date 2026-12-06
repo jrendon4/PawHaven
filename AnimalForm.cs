@@ -313,7 +313,7 @@ public class AnimalForm : Form
         cboType.SelectedIndexChanged += (_, _) =>
         {
             bool isDog = IsDogSelected();
-            lblExtra.Text = isDog ? "Size (Dog Attribute) *" : "Color (Cat Attribute) *";
+            lblExtra.Text = isDog ? "Size *" : "Color *";
             cboDogSize.Visible = isDog;
             txtCatColor.Visible = !isDog;
             _photoPreview.Invalidate();

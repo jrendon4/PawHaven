@@ -11,6 +11,8 @@ public class MainForm : Form
 {
     private static readonly Color Olive = ColorTranslator.FromHtml("#737955");
     private static readonly Color OliveDark = ColorTranslator.FromHtml("#626847");
+    private static readonly Color SidebarCardBg = ColorTranslator.FromHtml("#7E8460");
+    private static readonly Color SidebarBadgeBg = ColorTranslator.FromHtml("#8B916C");
     private static readonly Color CreamBg = ColorTranslator.FromHtml("#F8F4EA");
     private static readonly Color CardBg = ColorTranslator.FromHtml("#FFFDF7");
     private static readonly Color CardHeaderCream = ColorTranslator.FromHtml("#F9EBD0");
@@ -18,6 +20,7 @@ public class MainForm : Form
     private static readonly Color BorderWarm = ColorTranslator.FromHtml("#E2DDD0");
     private static readonly Color Orange = ColorTranslator.FromHtml("#FEA401");
     private static readonly Color TulipGold = ColorTranslator.FromHtml("#E2B231");
+    private static readonly Color GoldSubtext = ColorTranslator.FromHtml("#EEB03C");
     private static readonly Color GreenLeaf = ColorTranslator.FromHtml("#48700D");
     private static readonly Color GreenPillBg = ColorTranslator.FromHtml("#E3EED6");
     private static readonly Color AmberPillBg = ColorTranslator.FromHtml("#FBE7C6");
@@ -29,8 +32,9 @@ public class MainForm : Form
     private readonly bool _isAdmin;
     private readonly Panel _contentHost = new();
     private readonly List<Button> _navButtons = new();
-    private readonly Dictionary<string, string> _ageUnits = new(StringComparer.OrdinalIgnoreCase);
 
+    private Button? _btnSettingsNav;
+    private Label? _lblSettingsBadge;
     private Animal? _selectedPetForProfile;
     private bool _loggedOut;
 
@@ -84,22 +88,16 @@ public class MainForm : Form
         Close();
     }
 
-    private string GetAgeUnit(string animalId) =>
-        _ageUnits.TryGetValue(animalId, out string? unit) ? unit : "Years";
-
-    private string FormatAnimalAge(Animal pet, bool shortForm = false)
+    private static string FormatAnimalAge(Animal pet, bool shortForm = false)
     {
-        string unit = GetAgeUnit(pet.AnimalId);
-        if (string.Equals(unit, "Months", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(pet.AgeUnit, "Months", StringComparison.OrdinalIgnoreCase))
         {
             string label = shortForm ? (pet.Age == 1 ? "mo" : "mos") : (pet.Age == 1 ? "month" : "months");
             return $"{pet.Age} {label}";
         }
-        else
-        {
-            string label = shortForm ? (pet.Age == 1 ? "yr" : "yrs") : (pet.Age == 1 ? "year" : "years");
-            return $"{pet.Age} {label}";
-        }
+
+        string yrLabel = shortForm ? (pet.Age == 1 ? "yr" : "yrs") : (pet.Age == 1 ? "year" : "years");
+        return $"{pet.Age} {yrLabel}";
     }
 
     private void BuildShell()
@@ -107,25 +105,35 @@ public class MainForm : Form
         var topBar = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 52,
-            Width = ClientSize.Width,
+            Height = 56,
             BackColor = Olive
         };
 
+        var topLogoIcon = BrandLogo.CreatePictureBox(new Point(8, 7), new Size(42, 42));
+
+        topBar.Controls.Add(topLogoIcon);
         topBar.Controls.Add(new Label
         {
-            Text = "  🐾  PawHaven   |   Animal Shelter Management System",
-            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            Text = "PawHaven",
+            Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
             ForeColor = Color.White,
             AutoSize = true,
-            Location = new Point(16, 14)
+            Location = new Point(56, 5)
+        });
+        topBar.Controls.Add(new Label
+        {
+            Text = "Animal Shelter Management System",
+            Font = new Font("Segoe UI", 8f),
+            ForeColor = ColorTranslator.FromHtml("#E6E8DE"),
+            AutoSize = true,
+            Location = new Point(57, 30)
         });
 
         var btnLogout = new Button
         {
             Text = "↪  Log Out",
             Size = new Size(108, 32),
-            Location = new Point(topBar.Width - 124, 10),
+            Location = new Point(ClientSize.Width - 124, 12),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             BackColor = Orange,
             ForeColor = Color.White,
@@ -144,7 +152,7 @@ public class MainForm : Form
             {
                 Text = "🏠  Home",
                 Size = new Size(96, 32),
-                Location = new Point(btnLogout.Left - 104, 10),
+                Location = new Point(btnLogout.Left - 104, 12),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = OliveDark,
                 ForeColor = Color.White,
@@ -164,95 +172,168 @@ public class MainForm : Form
             topBar.Controls.Add(btnHome);
         }
 
+        // Add docked controls in proper WinForms reverse-z-order so Left/Right dock before Fill
+        Controls.Add(_contentHost);
         _contentHost.Dock = DockStyle.Fill;
         _contentHost.BackColor = CreamBg;
         _contentHost.AutoScroll = true;
         _contentHost.Padding = new Padding(22);
-        Controls.Add(_contentHost);
 
         if (_isAdmin)
         {
             var sidebar = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 245,
-                BackColor = Olive,
-                Padding = new Padding(14)
+                Width = 246,
+                BackColor = Olive
             };
 
-            sidebar.Controls.Add(new Label
-            {
-                Text = "🐾 Shelter Management\n     Admin Console",
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(14, 16),
-                Size = new Size(215, 44)
-            });
+            var emblem = BrandLogo.CreatePictureBox(new Point(16, 18), new Size(46, 46));
 
-            int y = 78;
-            var profileBox = new Panel
+            var lblSidebarTitle = new Label
             {
-                Location = new Point(14, y),
-                Size = new Size(215, 52),
-                BackColor = OliveDark
+                Text = "Shelter Management",
+                Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(70, 19),
+                Size = new Size(165, 22)
             };
-            profileBox.Controls.Add(new Label
-            {
-                Text = $"👤 {UserSession.CurrentUser?.FullName ?? "Jean Xandra M. Rendon"}\n     Lead Shelter Administrator",
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(8, 8),
-                Size = new Size(200, 38)
-            });
-            sidebar.Controls.Add(profileBox);
-            y += 66;
 
-            AddNavButton(sidebar, "📊  Dashboard Overview", ref y, ShowAdminDashboard);
-            AddNavButton(sidebar, "🐾  Animal Records", ref y, ShowAdminAnimals);
-            AddNavButton(sidebar, "📄  Adoptions", ref y, ShowAdminAdoptions);
-            AddNavButton(sidebar, "👥  Adopter Directory", ref y, ShowAdminAdopters);
-            AddNavButton(sidebar, "⚙️  Settings", ref y, ShowAdminSettings);
+            var lblSidebarSub = new Label
+            {
+                Text = "Admin Console",
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = GoldSubtext,
+                Location = new Point(70, 41),
+                Size = new Size(155, 20)
+            };
+
+            var profileCard = new Panel
+            {
+                Location = new Point(16, 78),
+                Size = new Size(214, 56),
+                BackColor = SidebarCardBg,
+                Cursor = Cursors.Hand
+            };
+            ApplyRoundedRegion(profileCard, 12);
+
+            var avatarTile = new PictureBox
+            {
+                Location = new Point(7, 7),
+                Size = new Size(42, 42),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.Transparent,
+                Cursor = Cursors.Hand
+            };
+            var avatarPath = Path.Combine(AppContext.BaseDirectory, "Assets", "girl_admin_icon.png");
+            using (var avatarImage = Image.FromFile(avatarPath))
+            {
+                avatarTile.Image = new Bitmap(avatarImage);
+            }
+
+            string fullName = UserSession.CurrentUser?.FullName ?? "Jean Xandra M. R...";
+            string shortName = fullName.Length > 18 ? fullName[..15] + "..." : fullName;
+
+            var lblAdminName = new Label
+            {
+                Text = shortName,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Location = new Point(52, 9),
+                Size = new Size(134, 20),
+                Cursor = Cursors.Hand
+            };
+
+            var lblAdminRole = new Label
+            {
+                Text = "Lead Shelter Administr...",
+                Font = new Font("Segoe UI", 7.8f),
+                ForeColor = ColorTranslator.FromHtml("#E6E8DE"),
+                Location = new Point(52, 29),
+                Size = new Size(136, 18),
+                Cursor = Cursors.Hand
+            };
+
+            var lblChevron = new Label
+            {
+                Text = ">",
+                Font = new Font("Segoe UI", 11, FontStyle.Bold),
+                ForeColor = ColorTranslator.FromHtml("#D6D9CA"),
+                Location = new Point(190, 16),
+                Size = new Size(16, 22),
+                Cursor = Cursors.Hand
+            };
+
+            Action openSettings = () =>
+            {
+                if (_btnSettingsNav != null) HighlightNav(_btnSettingsNav);
+                ShowAdminSettings();
+            };
+            profileCard.Click += (_, _) => openSettings();
+            foreach (Control c in new Control[] { avatarTile, lblAdminName, lblAdminRole, lblChevron })
+                c.Click += (_, _) => openSettings();
+
+            profileCard.Controls.AddRange(new Control[] { avatarTile, lblAdminName, lblAdminRole, lblChevron });
+
+            int y = 152;
+            AddNavButton(sidebar, "📊", "Dashboard Overview", ref y, ShowAdminDashboard, isSettings: false);
+            AddNavButton(sidebar, "🐾", "Animal Records", ref y, ShowAdminAnimals, isSettings: false);
+            AddNavButton(sidebar, "📄", "Adoptions", ref y, ShowAdminAdoptions, isSettings: false);
+            AddNavButton(sidebar, "👥", "Adopter Directory", ref y, ShowAdminAdopters, isSettings: false);
+            AddNavButton(sidebar, "⚙️", "Settings", ref y, ShowAdminSettings, isSettings: true);
 
             var btnReg = new Button
             {
-                Text = "+ Register New Animal",
-                Location = new Point(14, 525),
-                Size = new Size(215, 40),
-                BackColor = Orange,
+                Text = "Register New Animal",
+                Location = new Point(16, 515),
+                Size = new Size(214, 42),
+                BackColor = ColorTranslator.FromHtml("#EEB03C"),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                ImageAlign = ContentAlignment.MiddleLeft,
+                TextAlign = ContentAlignment.MiddleCenter,
+                TextImageRelation = TextImageRelation.ImageBeforeText,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
+            var plusIconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "plus_icon.png");
+            using (var plusIcon = Image.FromFile(plusIconPath))
+            {
+                btnReg.Image = new Bitmap(plusIcon, new Size(35, 35));
+            }
             btnReg.FlatAppearance.BorderSize = 0;
+            ApplyRoundedRegion(btnReg, 12);
             btnReg.Click += (_, _) =>
             {
                 using var f = new AnimalForm();
                 if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
                 {
                     f.Result.PhotoPath = f.SelectedPhotoPath;
+                    f.Result.AgeUnit = f.SelectedAgeUnit;
                     _manager.AddAnimal(f.Result);
-                    if (!string.IsNullOrWhiteSpace(f.Result.AnimalId))
-                        _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
                     ShowAdminAnimals();
                 }
             };
-            sidebar.Controls.Add(btnReg);
 
             var btnSwitch = new Button
             {
-                Text = "↪  Log Out",
-                Location = new Point(14, 575),
-                Size = new Size(215, 38),
-                BackColor = OliveDark,
+                Text = "↪  Switch Role",
+                Location = new Point(16, 567),
+                Size = new Size(214, 42),
+                BackColor = SidebarCardBg,
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
             btnSwitch.FlatAppearance.BorderSize = 0;
+            ApplyRoundedRegion(btnSwitch, 12);
             btnSwitch.Click += (_, _) => LogoutToHome();
-            sidebar.Controls.Add(btnSwitch);
+
+            sidebar.Controls.AddRange(new Control[]
+            {
+                emblem, lblSidebarTitle, lblSidebarSub, profileCard, btnReg, btnSwitch
+            });
 
             Controls.Add(sidebar);
         }
@@ -260,37 +341,53 @@ public class MainForm : Form
         Controls.Add(topBar);
     }
 
-    private void AddNavButton(Panel sidebar, string text, ref int y, Action onClick)
+    private void AddNavButton(Panel sidebar, string icon, string text, ref int y, Action onClick, bool isSettings)
     {
         var btn = new Button
         {
-            Text = "  " + text,
+            Text = $"   {icon}   {text}",
             TextAlign = ContentAlignment.MiddleLeft,
-            Location = new Point(14, y),
-            Size = new Size(215, 38),
+            Location = new Point(16, y),
+            Size = new Size(214, 42),
             FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 9.3f, FontStyle.Bold),
             BackColor = Olive,
             ForeColor = Color.White,
             Cursor = Cursors.Hand
         };
         btn.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(btn, 12);
+
+        if (isSettings)
+        {
+            _btnSettingsNav = btn;
+        }
+
         btn.Click += (_, _) =>
         {
             HighlightNav(btn);
             onClick();
         };
+
         _navButtons.Add(btn);
         sidebar.Controls.Add(btn);
-        y += 44;
+        y += 50;
     }
 
     private void HighlightNav(Button active)
     {
         foreach (var b in _navButtons)
         {
-            b.BackColor = b == active ? Orange : Olive;
+            bool isSelected = b == active;
+            b.BackColor = isSelected ? Orange : Olive;
             b.ForeColor = Color.White;
+        }
+
+        if (_lblSettingsBadge != null && _btnSettingsNav != null)
+        {
+            bool settingsActive = _btnSettingsNav == active;
+            _lblSettingsBadge.BackColor = settingsActive ? OliveDark : SidebarBadgeBg;
+            _lblSettingsBadge.ForeColor = Color.White;
         }
     }
 
@@ -306,26 +403,7 @@ public class MainForm : Form
         };
         ApplyRoundedRegion(hero, 18);
 
-        var emblem = new Panel
-        {
-            Location = new Point(28, 26),
-            Size = new Size(94, 94),
-            BackColor = CreamBg
-        };
-        emblem.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var penOuter = new Pen(OliveDark, 3);
-            using var penInner = new Pen(TulipGold, 2);
-            e.Graphics.DrawEllipse(penOuter, 2, 2, 89, 89);
-            e.Graphics.DrawEllipse(penInner, 7, 7, 79, 79);
-            using var fEmoji = new Font("Segoe UI Emoji", 22);
-            using var fBrand = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            using var bText = new SolidBrush(DarkText);
-            e.Graphics.DrawString("🐶🐱", fEmoji, bText, 12, 16);
-            e.Graphics.DrawString("PawHaven", fBrand, bText, 16, 56);
-        };
-        ApplyRoundedRegion(emblem, 47);
+        var emblem = BrandLogo.CreatePictureBox(new Point(28, 26), new Size(94, 94));
 
         var pillPortal = new Label
         {
@@ -1506,9 +1584,8 @@ public class MainForm : Form
             if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
             {
                 f.Result.PhotoPath = f.SelectedPhotoPath;
+                f.Result.AgeUnit = f.SelectedAgeUnit;
                 _manager.AddAnimal(f.Result);
-                if (!string.IsNullOrWhiteSpace(f.Result.AnimalId))
-                    _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
                 LoadGrid();
             }
         };
@@ -1517,12 +1594,12 @@ public class MainForm : Form
             string? id = grid.CurrentRow?.Cells["AnimalId"].Value?.ToString();
             var existing = id == null ? null : _manager.GetAnimalById(id);
             if (existing == null) return;
-            using var f = new AnimalForm(existing, GetAgeUnit(existing.AnimalId));
+            using var f = new AnimalForm(existing, existing.AgeUnit);
             if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
             {
                 f.Result.PhotoPath = f.SelectedPhotoPath;
+                f.Result.AgeUnit = f.SelectedAgeUnit;
                 _manager.UpdateAnimal(f.Result);
-                _ageUnits[f.Result.AnimalId] = f.SelectedAgeUnit;
                 LoadGrid();
             }
         };
@@ -1533,7 +1610,6 @@ public class MainForm : Form
             if (MessageBox.Show($"Delete record {id} from MySQL?", "Confirm Delete", MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
                 _manager.DeleteAnimal(id);
-                _ageUnits.Remove(id);
                 LoadGrid();
             }
         };
@@ -1549,7 +1625,7 @@ public class MainForm : Form
         var kpis = BuildKpiRow();
 
         var card = new Panel { Location = new Point(22, 140), Size = new Size(920, 500), BackColor = CardBg };
-        card.Controls.Add(new Label { Text = "Adoption Transactions (Auto-Sync Animal Status: ON)", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
+        card.Controls.Add(new Label { Text = "Adoption Transactions", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
 
         var grid = new DataGridView
         {
@@ -1607,8 +1683,9 @@ public class MainForm : Form
 
         var card = new Panel { Location = new Point(22, 140), Size = new Size(920, 500), BackColor = CardBg };
         card.Controls.Add(new Label { Text = "Adopter Directory", Font = new Font("Segoe UI", 14, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
+        card.Controls.Add(new Label { Text = "Registered adopters and their contact information.", Font = new Font("Segoe UI", 8.5f), ForeColor = Color.DimGray, Location = new Point(18, 44), AutoSize = true });
 
-        var flow = new FlowLayoutPanel { Location = new Point(18, 58), Size = new Size(880, 420), AutoScroll = true };
+        var flow = new FlowLayoutPanel { Location = new Point(18, 76), Size = new Size(880, 402), AutoScroll = true };
         foreach (var adp in _manager.GetAllAdopters())
         {
             var box = new Panel { Size = new Size(415, 115), Margin = new Padding(0, 0, 16, 16), BackColor = InputBg };

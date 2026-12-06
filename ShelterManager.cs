@@ -12,6 +12,7 @@ public class ShelterManager
     {
         _connStr = connectionString ?? DbConfig.ConnectionString;
         EnsurePhotoColumn();
+        EnsureAgeUnitColumn();
         SeedSampleDataIfEmpty();
     }
 
@@ -36,6 +37,27 @@ public class ShelterManager
         }
     }
 
+    private void EnsureAgeUnitColumn()
+    {
+        const string checkSql = """
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'animals'
+              AND COLUMN_NAME = 'AgeUnit'
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+
+        using var checkCmd = new MySqlCommand(checkSql, conn);
+        if (Convert.ToInt32(checkCmd.ExecuteScalar()) == 0)
+        {
+            using var alterCmd = new MySqlCommand("ALTER TABLE animals ADD COLUMN AgeUnit VARCHAR(10) NOT NULL DEFAULT 'Years'", conn);
+            alterCmd.ExecuteNonQuery();
+        }
+    }
+
     public void SeedSampleDataIfEmpty()
     {
         using var conn = new MySqlConnection(_connStr);
@@ -46,12 +68,12 @@ public class ShelterManager
 
         var samples = new List<Animal>
         {
-            new Dog { AnimalId = "PH-001", Name = "Brownie", Breed = "Aspin (Philippine Native)", Age = 2, Gender = "Male", Size = "Medium", Status = AnimalStatus.Available, HealthNotes = "Fully vaccinated (5-in-1 & Anti-Rabies), dewormed, friendly with kids.", DateAdmitted = new DateTime(2026, 10, 12) },
-            new Cat { AnimalId = "PH-002", Name = "Mochi", Breed = "Puspin / Domestic Shorthair", Age = 1, Gender = "Female", Color = "Orange Tabby", Status = AnimalStatus.Available, HealthNotes = "Dewormed, litter-trained, playful and affectionate.", DateAdmitted = new DateTime(2026, 10, 18) },
-            new Dog { AnimalId = "PH-003", Name = "Buddy", Breed = "Golden Retriever Mix", Age = 3, Gender = "Male", Size = "Large", Status = AnimalStatus.Available, HealthNotes = "Neutered, energetic, loves walking and playing fetch.", DateAdmitted = new DateTime(2026, 10, 25) },
-            new Cat { AnimalId = "PH-004", Name = "Ginger", Breed = "Tabby Mix", Age = 1, Gender = "Male", Color = "Orange Tabby", Status = AnimalStatus.UnderCare, HealthNotes = "Recovering from mild skin allergy; scheduled for final checkup.", DateAdmitted = new DateTime(2026, 11, 2) },
-            new Dog { AnimalId = "PH-005", Name = "Kobe", Breed = "Beagle Mix", Age = 2, Gender = "Male", Size = "Small", Status = AnimalStatus.Available, HealthNotes = "Vaccinated, microchipped, great for apartment or house.", DateAdmitted = new DateTime(2026, 11, 8) },
-            new Cat { AnimalId = "PH-006", Name = "Luna", Breed = "Siamese Mix", Age = 2, Gender = "Female", Color = "Cream & Seal Point", Status = AnimalStatus.Adopted, HealthNotes = "Spayed and vaccinated. Happily adopted by a Tagum City family.", DateAdmitted = new DateTime(2026, 11, 1) }
+            new Dog { AnimalId = "PH-001", Name = "Brownie", Breed = "Aspin (Philippine Native)", Age = 2, AgeUnit = "Years", Gender = "Male", Size = "Medium", Status = AnimalStatus.Available, HealthNotes = "Fully vaccinated (5-in-1 & Anti-Rabies), dewormed, friendly with kids.", DateAdmitted = new DateTime(2026, 10, 12) },
+            new Cat { AnimalId = "PH-002", Name = "Mochi", Breed = "Puspin / Domestic Shorthair", Age = 1, AgeUnit = "Years", Gender = "Female", Color = "Orange Tabby", Status = AnimalStatus.Available, HealthNotes = "Dewormed, litter-trained, playful and affectionate.", DateAdmitted = new DateTime(2026, 10, 18) },
+            new Dog { AnimalId = "PH-003", Name = "Buddy", Breed = "Golden Retriever Mix", Age = 3, AgeUnit = "Years", Gender = "Male", Size = "Large", Status = AnimalStatus.Available, HealthNotes = "Neutered, energetic, loves walking and playing fetch.", DateAdmitted = new DateTime(2026, 10, 25) },
+            new Cat { AnimalId = "PH-004", Name = "Ginger", Breed = "Tabby Mix", Age = 1, AgeUnit = "Years", Gender = "Male", Color = "Orange Tabby", Status = AnimalStatus.UnderCare, HealthNotes = "Recovering from mild skin allergy; scheduled for final checkup.", DateAdmitted = new DateTime(2026, 11, 2) },
+            new Dog { AnimalId = "PH-005", Name = "Kobe", Breed = "Beagle Mix", Age = 2, AgeUnit = "Years", Gender = "Male", Size = "Small", Status = AnimalStatus.Available, HealthNotes = "Vaccinated, microchipped, great for apartment or house.", DateAdmitted = new DateTime(2026, 11, 8) },
+            new Cat { AnimalId = "PH-006", Name = "Luna", Breed = "Siamese Mix", Age = 2, AgeUnit = "Years", Gender = "Female", Color = "Cream & Seal Point", Status = AnimalStatus.Adopted, HealthNotes = "Spayed and vaccinated. Happily adopted by a Tagum City family.", DateAdmitted = new DateTime(2026, 11, 1) }
         };
 
         foreach (var a in samples)
@@ -113,8 +135,8 @@ public class ShelterManager
     private static void InsertAnimalInternal(MySqlConnection conn, Animal animal)
     {
         const string sql = """
-            INSERT INTO animals (AnimalId, AnimalType, Name, Species, Breed, Age, Gender, Status, HealthNotes, PhotoPath, DateAdmitted, DogSize, CatColor)
-            VALUES (@AnimalId, @AnimalType, @Name, @Species, @Breed, @Age, @Gender, @Status, @HealthNotes, @PhotoPath, @DateAdmitted, @DogSize, @CatColor)
+            INSERT INTO animals (AnimalId, AnimalType, Name, Species, Breed, Age, AgeUnit, Gender, Status, HealthNotes, PhotoPath, DateAdmitted, DogSize, CatColor)
+            VALUES (@AnimalId, @AnimalType, @Name, @Species, @Breed, @Age, @AgeUnit, @Gender, @Status, @HealthNotes, @PhotoPath, @DateAdmitted, @DogSize, @CatColor)
             """;
 
         string type = animal is Cat ? "Cat" : "Dog";
@@ -125,6 +147,7 @@ public class ShelterManager
         cmd.Parameters.AddWithValue("@Species", type);
         cmd.Parameters.AddWithValue("@Breed", animal.Breed);
         cmd.Parameters.AddWithValue("@Age", animal.Age);
+        cmd.Parameters.AddWithValue("@AgeUnit", string.IsNullOrWhiteSpace(animal.AgeUnit) ? "Years" : animal.AgeUnit);
         cmd.Parameters.AddWithValue("@Gender", animal.Gender);
         cmd.Parameters.AddWithValue("@Status", animal.Status.ToString());
         cmd.Parameters.AddWithValue("@HealthNotes", animal.HealthNotes);
@@ -142,6 +165,7 @@ public class ShelterManager
                 Name = @Name,
                 Breed = @Breed,
                 Age = @Age,
+                AgeUnit = @AgeUnit,
                 Gender = @Gender,
                 Status = @Status,
                 HealthNotes = @HealthNotes,
@@ -158,6 +182,7 @@ public class ShelterManager
         cmd.Parameters.AddWithValue("@Name", animal.Name);
         cmd.Parameters.AddWithValue("@Breed", animal.Breed);
         cmd.Parameters.AddWithValue("@Age", animal.Age);
+        cmd.Parameters.AddWithValue("@AgeUnit", string.IsNullOrWhiteSpace(animal.AgeUnit) ? "Years" : animal.AgeUnit);
         cmd.Parameters.AddWithValue("@Gender", animal.Gender);
         cmd.Parameters.AddWithValue("@Status", animal.Status.ToString());
         cmd.Parameters.AddWithValue("@HealthNotes", animal.HealthNotes);
@@ -372,11 +397,13 @@ public class ShelterManager
             : new Dog { Size = r.IsDBNull(r.GetOrdinal("DogSize")) ? "" : r.GetString("DogSize") };
 
         int photoCol = r.GetOrdinal("PhotoPath");
+        int ageUnitCol = r.GetOrdinal("AgeUnit");
 
         animal.AnimalId = r.GetString("AnimalId");
         animal.Name = r.GetString("Name");
         animal.Breed = r.GetString("Breed");
         animal.Age = r.GetInt32("Age");
+        animal.AgeUnit = r.IsDBNull(ageUnitCol) ? "Years" : r.GetString(ageUnitCol);
         animal.Gender = r.GetString("Gender");
         animal.Status = status;
         animal.HealthNotes = r.IsDBNull(r.GetOrdinal("HealthNotes")) ? "" : r.GetString("HealthNotes");

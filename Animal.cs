@@ -13,6 +13,7 @@ public abstract class Animal
     private string _name = "";
     private string _breed = "";
     private int _age;
+    private string _ageUnit = "Years";
 
     public string AnimalId { get; set; } = "";
 
@@ -44,6 +45,14 @@ public abstract class Animal
                 throw new ArgumentException("Age cannot be negative.");
             _age = value;
         }
+    }
+
+    public string AgeUnit
+    {
+        get => _ageUnit;
+        set => _ageUnit = string.Equals(value?.Trim(), "Months", StringComparison.OrdinalIgnoreCase)
+            ? "Months"
+            : "Years";
     }
 
     public string Gender { get; set; } = "Unknown";

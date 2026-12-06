@@ -19,10 +19,13 @@ public class AuthForm : Form
     private readonly Panel _signUpRight = new();
     private readonly Button _tabLogin = new();
     private readonly Button _tabSignUp = new();
+    private readonly Label _lblLeftTitle = new();
+    private readonly Label _lblLeftSub = new();
+    private readonly bool _isAdopter;
 
     public AuthForm()
     {
-        bool isAdopter = UserSession.SelectedRole == "Adopter";
+        _isAdopter = UserSession.SelectedRole == "Adopter";
         Text = $"PawHaven - {UserSession.SelectedRole} Portal";
         Size = new Size(1040, 680);
         StartPosition = FormStartPosition.CenterScreen;
@@ -31,13 +34,14 @@ public class AuthForm : Form
         BackColor = CreamBg;
 
         var topBar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Olive };
+        topBar.Controls.Add(BrandLogo.CreatePictureBox(new Point(8, 6), new Size(40, 40)));
         topBar.Controls.Add(new Label
         {
-            Text = "  🐾  PawHaven",
+            Text = "PawHaven",
             Font = new Font("Segoe UI", 13, FontStyle.Bold),
             ForeColor = Color.White,
             AutoSize = true,
-            Location = new Point(16, 13)
+            Location = new Point(56, 13)
         });
 
         var container = new Panel
@@ -69,47 +73,39 @@ public class AuthForm : Form
             TextAlign = ContentAlignment.MiddleCenter
         };
 
-        var lblLeftTitle = new Label
-        {
-            Text = "Welcome Back to\nPawHaven",
-            Font = new Font("Segoe UI", 21, FontStyle.Bold),
-            ForeColor = Color.White,
-            Location = new Point(26, 108),
-            Size = new Size(290, 82)
-        };
+        _lblLeftTitle.Font = new Font("Segoe UI", 21, FontStyle.Bold);
+        _lblLeftTitle.ForeColor = Color.White;
+        _lblLeftTitle.Location = new Point(26, 108);
+        _lblLeftTitle.Size = new Size(290, 82);
 
-        var lblLeftSub = new Label
-        {
-            Text = isAdopter
-                ? "Sign in to browse rescued pets and track your adoption applications."
-                : "Sign in to manage animal records, adopter directory, and transactions.",
-            Font = new Font("Segoe UI", 9.5f),
-            ForeColor = ColorTranslator.FromHtml("#EAECE2"),
-            Location = new Point(26, 198),
-            Size = new Size(285, 60)
-        };
-        leftPanel.Controls.AddRange(new Control[] { lnkBack, lblShelter, lblLeftTitle, lblLeftSub });
+        _lblLeftSub.Font = new Font("Segoe UI", 9.5f);
+        _lblLeftSub.ForeColor = ColorTranslator.FromHtml("#EAECE2");
+        _lblLeftSub.Location = new Point(26, 198);
+        _lblLeftSub.Size = new Size(285, 72);
+
+        leftPanel.Controls.AddRange(new Control[] { lnkBack, lblShelter, _lblLeftTitle, _lblLeftSub });
 
         var rightHost = new Panel { Size = new Size(520, 520), Location = new Point(340, 0), BackColor = CardBg };
+        var headerLogo = BrandLogo.CreatePictureBox(new Point(32, 18), new Size(34, 34));
         var lblHeaderBrand = new Label
         {
-            Text = "🐾 PawHaven",
+            Text = "PawHaven",
             Font = new Font("Segoe UI", 15, FontStyle.Bold),
             ForeColor = DarkText,
-            Location = new Point(32, 24),
+            Location = new Point(72, 24),
             AutoSize = true
         };
 
         StyleTab(_tabLogin, "Login", new Point(350, 24), true);
         StyleTab(_tabSignUp, "Sign Up", new Point(422, 24), false);
-        _tabSignUp.Visible = isAdopter;
+        _tabSignUp.Visible = _isAdopter;
 
         _tabLogin.Click += (_, _) => SwitchTab(true);
         _tabSignUp.Click += (_, _) => SwitchTab(false);
 
         var lblRolePill = new Label
         {
-            Text = isAdopter ? "ACCOUNT ROLE:  ♡ Adopter" : "ACCOUNT ROLE:  🛡️ Admin / Shelter Staff",
+            Text = _isAdopter ? "ACCOUNT ROLE:  ♡ Adopter" : "ACCOUNT ROLE:  🛡️ Admin / Shelter Staff",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             ForeColor = DarkText,
             BackColor = InputBg,
@@ -118,15 +114,34 @@ public class AuthForm : Form
             TextAlign = ContentAlignment.MiddleCenter
         };
 
-        BuildLoginPanel(isAdopter);
+        BuildLoginPanel(_isAdopter);
         BuildSignUpPanel();
 
-        rightHost.Controls.AddRange(new Control[] { lblHeaderBrand, _tabLogin, _tabSignUp, lblRolePill, _loginRight, _signUpRight });
+        rightHost.Controls.AddRange(new Control[] { headerLogo, lblHeaderBrand, _tabLogin, _tabSignUp, lblRolePill, _loginRight, _signUpRight });
         container.Controls.AddRange(new Control[] { leftPanel, rightHost });
 
         Controls.Add(container);
         Controls.Add(topBar);
         SwitchTab(true);
+    }
+
+    private void UpdateLeftPanelCopy(bool showLogin)
+    {
+        if (!_isAdopter)
+        {
+            _lblLeftTitle.Text = "Welcome Back";
+            _lblLeftSub.Text = "Sign in to manage animal records, adopter directory, and transactions.";
+        }
+        else if (showLogin)
+        {
+            _lblLeftTitle.Text = "Welcome Back to\nPawHaven";
+            _lblLeftSub.Text = "Sign in to browse rescued pets and track your adoption applications.";
+        }
+        else
+        {
+            _lblLeftTitle.Text = "Join Our Rescue\nCommunity";
+            _lblLeftSub.Text = "Create an adopter account to help connect with rescued dogs and cats with loving families";
+        }
     }
 
     private static void StyleTab(Button btn, string text, Point loc, bool active)
@@ -148,6 +163,7 @@ public class AuthForm : Form
         _signUpRight.Visible = !showLogin;
         StyleTab(_tabLogin, "Login", _tabLogin.Location, showLogin);
         StyleTab(_tabSignUp, "Sign Up", _tabSignUp.Location, !showLogin);
+        UpdateLeftPanelCopy(showLogin);
     }
 
     private void BuildLoginPanel(bool isAdopter)
@@ -289,16 +305,63 @@ public class AuthForm : Form
             Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
             ForeColor = DarkText
         };
-        var txt = new TextBox
+
+        if (!isPassword)
+        {
+            var txt = new TextBox
+            {
+                Location = new Point(left, top + 21),
+                Size = new Size(width, 30),
+                BackColor = InputBg,
+                ForeColor = DarkText,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 10)
+            };
+            parent.Controls.AddRange(new Control[] { lbl, txt });
+            return txt;
+        }
+
+        var box = new Panel
         {
             Location = new Point(left, top + 21),
             Size = new Size(width, 30),
             BackColor = InputBg,
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 10),
-            UseSystemPasswordChar = isPassword
+            BorderStyle = BorderStyle.FixedSingle
         };
-        parent.Controls.AddRange(new Control[] { lbl, txt });
-        return txt;
+
+        var txtPass = new TextBox
+        {
+            Location = new Point(6, 4),
+            Size = new Size(width - 46, 22),
+            BackColor = InputBg,
+            ForeColor = DarkText,
+            BorderStyle = BorderStyle.None,
+            Font = new Font("Segoe UI", 10),
+            UseSystemPasswordChar = true
+        };
+
+        var btnToggle = new Button
+        {
+            Text = "🙈",
+            Location = new Point(width - 35, 0),
+            Size = new Size(33, 28),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = InputBg,
+            ForeColor = ColorTranslator.FromHtml("#6D6E6B"),
+            Font = new Font("Segoe UI Emoji", 9.5f),
+            Cursor = Cursors.Hand,
+            TabStop = false
+        };
+        btnToggle.FlatAppearance.BorderSize = 0;
+        btnToggle.Click += (_, _) =>
+        {
+            bool hideText = !txtPass.UseSystemPasswordChar;
+            txtPass.UseSystemPasswordChar = hideText;
+            btnToggle.Text = hideText ? "🙈" : "👁";
+        };
+
+        box.Controls.AddRange(new Control[] { txtPass, btnToggle });
+        parent.Controls.AddRange(new Control[] { lbl, box });
+        return txtPass;
     }
 }

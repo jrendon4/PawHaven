@@ -10,4 +10,16 @@
   <ItemGroup>
     <PackageReference Include="MySqlConnector" Version="2.3.7" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Assets\pawhaven_logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Assets\girl_admin_icon.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Assets\plus_icon.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>
