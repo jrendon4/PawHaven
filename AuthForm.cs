@@ -105,7 +105,7 @@ public class AuthForm : Form
 
         var lblRolePill = new Label
         {
-            Text = _isAdopter ? "ACCOUNT ROLE:  ♡ Adopter" : "ACCOUNT ROLE:  🛡️ Admin / Shelter Staff",
+            Text = _isAdopter ? "ACCOUNT ROLE:  ♡ Adopter" : "ACCOUNT ROLE:  🛡️ Admin",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
             ForeColor = DarkText,
             BackColor = InputBg,
