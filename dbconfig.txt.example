@@ -1,0 +1,1 @@
+Server=localhost;Port=3306;Database=pawhavendb;Uid=root;Pwd=YOUR_PASSWORD_HERE;
