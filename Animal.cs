@@ -13,6 +13,7 @@ public abstract class Animal
     private string _name = "";
     private string _breed = "";
     private int _age;
+    private string _ageUnit = "Years";
 
     public string AnimalId { get; set; } = "";
 
@@ -46,9 +47,18 @@ public abstract class Animal
         }
     }
 
+    public string AgeUnit
+    {
+        get => _ageUnit;
+        set => _ageUnit = string.Equals(value?.Trim(), "Months", StringComparison.OrdinalIgnoreCase)
+            ? "Months"
+            : "Years";
+    }
+
     public string Gender { get; set; } = "Unknown";
     public AnimalStatus Status { get; set; } = AnimalStatus.Available;
     public string HealthNotes { get; set; } = "";
+    public string? PhotoPath { get; set; }
     public DateTime DateAdmitted { get; set; } = DateTime.Now;
 
     public bool IsAvailable() => Status == AnimalStatus.Available;
