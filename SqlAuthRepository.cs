@@ -208,4 +208,8 @@ public class SqlAuthRepository
         updateCmd.ExecuteNonQuery();
         return true;
     }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/main

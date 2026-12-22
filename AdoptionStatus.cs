@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 namespace PawHaven.Models;
 
 public enum AdoptionStatus
@@ -6,4 +7,14 @@ public enum AdoptionStatus
     Approved,
     Completed,
     Cancelled
+=======
+namespace PawHaven.Models;
+
+public enum AdoptionStatus
+{
+    Pending,
+    Approved,
+    Completed,
+    Cancelled
+>>>>>>> origin/main
 }
