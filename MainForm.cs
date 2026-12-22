@@ -174,10 +174,11 @@ public class MainForm : Form
             var lblSidebarTitle = new Label
             {
                 Text = "Shelter Management",
-                Font = new Font("Segoe UI", 10.2f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(70, 19),
-                Size = new Size(165, 22)
+                Size = new Size(165, 22),
+                AutoSize = true
             };
 
             var lblSidebarSub = new Label
@@ -294,7 +295,11 @@ public class MainForm : Form
                     f.Result.PhotoPath = f.SelectedPhotoPath;
                     f.Result.AgeUnit = f.SelectedAgeUnit;
                     _manager.AddAnimal(f.Result);
-                    ShowAdminAnimals();
+                    ShowAnimalFeedback(
+                        "Animal registered",
+                        "The animal registration is complete.",
+                        "Back to Animal Records",
+                        ShowAdminAnimals);
                 }
             };
 
@@ -1445,9 +1450,9 @@ public class MainForm : Form
 
     // ==================== ADMIN PORTAL VIEWS ====================
 
-    private Panel BuildKpiRow()
+    private Panel BuildKpiRow(IEnumerable<Animal>? loadedAnimals = null)
     {
-        var animals = _manager.GetAllAnimals();
+        var animals = loadedAnimals?.ToList() ?? _manager.GetAllAnimals();
         int total = animals.Count;
         int avail = animals.Count(a => a.Status == AnimalStatus.Available);
         int care = animals.Count(a => a.Status == AnimalStatus.UnderCare);
@@ -1459,6 +1464,34 @@ public class MainForm : Form
         row.Controls.Add(MakeKpiCard("Under Care", care.ToString(), "Medical / recovery", Orange, 488));
         row.Controls.Add(MakeKpiCard("Adopted", adopted.ToString(), "Forever homes found", Olive, 732));
         return row;
+    }
+
+    private void ShowAdminLoading(string message)
+    {
+        _contentHost.SuspendLayout();
+        _contentHost.Controls.Clear();
+        _contentHost.Controls.Add(new Label
+        {
+            Text = message,
+            Font = new Font("Segoe UI", 10, FontStyle.Bold),
+            ForeColor = Color.DimGray,
+            Location = new Point(22, 24),
+            AutoSize = true
+        });
+        _contentHost.ResumeLayout();
+    }
+
+    private void ShowAdminLoadError(Exception ex)
+    {
+        _contentHost.Controls.Clear();
+        _contentHost.Controls.Add(new Label
+        {
+            Text = $"Could not load this view: {ex.Message}",
+            Font = new Font("Segoe UI", 10, FontStyle.Bold),
+            ForeColor = Color.Firebrick,
+            Location = new Point(22, 24),
+            AutoSize = true
+        });
     }
 
     private static Panel MakeKpiCard(string title, string count, string sub, Color accent, int left)
@@ -1521,10 +1554,23 @@ public class MainForm : Form
         _contentHost.Controls.AddRange(new Control[] { kpis, recentPanel, popPanel });
     }
 
-    private void ShowAdminAnimals()
+    private async void ShowAdminAnimals()
     {
+        ShowAdminLoading("Loading animal records...");
+        List<Animal> allAnimals;
+        try
+        {
+            allAnimals = await Task.Run(() => _manager.GetAllAnimals());
+        }
+        catch (Exception ex)
+        {
+            ShowAdminLoadError(ex);
+            return;
+        }
+
+        _contentHost.SuspendLayout();
         _contentHost.Controls.Clear();
-        var kpis = BuildKpiRow();
+        var kpis = BuildKpiRow(allAnimals);
 
         var card = new Panel
         {
@@ -1565,15 +1611,19 @@ public class MainForm : Form
         };
         btnAdd.FlatAppearance.BorderSize = 0;
         ApplyRoundedRegion(btnAdd, 12);
-        btnAdd.Click += (_, _) =>
+        btnAdd.Click += async (_, _) =>
         {
             using var f = new AnimalForm();
             if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
             {
                 f.Result.PhotoPath = f.SelectedPhotoPath;
                 f.Result.AgeUnit = f.SelectedAgeUnit;
-                _manager.AddAnimal(f.Result);
-                ShowAdminAnimals();
+                await Task.Run(() => _manager.AddAnimal(f.Result));
+                ShowAnimalFeedback(
+                    "Animal registered",
+                    "The animal registration is complete.",
+                    "Back to Animal Records",
+                    ShowAdminAnimals);
             }
         };
         card.Controls.Add(btnAdd);
@@ -1729,8 +1779,15 @@ public class MainForm : Form
                 _ => null
             };
 
-            var animals = _manager.SearchAnimals(txtSearch.Text).Where(a =>
+            string keyword = txtSearch.Text.Trim();
+            var animals = allAnimals.Where(a =>
             {
+                bool keywordOk = keyword.Length == 0
+                    || a.AnimalId.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                    || a.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                    || a.Breed.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                    || a.DisplayInfo().Contains(keyword, StringComparison.OrdinalIgnoreCase);
+
                 bool speciesOk = speciesFilter switch
                 {
                     "Dog" => a is Dog,
@@ -1739,7 +1796,7 @@ public class MainForm : Form
                 };
 
                 bool statusOk = statusFilter == null || a.Status == statusFilter.Value;
-                return speciesOk && statusOk;
+                return keywordOk && speciesOk && statusOk;
             }).ToList();
 
             if (animals.Count == 0)
@@ -1870,7 +1927,7 @@ public class MainForm : Form
                     _ => 2
                 };
 
-                cboRowStatus.SelectedIndexChanged += (_, _) =>
+                cboRowStatus.SelectedIndexChanged += async (_, _) =>
                 {
                     var nextStatus = cboRowStatus.SelectedIndex switch
                     {
@@ -1881,8 +1938,12 @@ public class MainForm : Form
                     if (nextStatus == pet.Status) return;
 
                     pet.Status = nextStatus;
-                    _manager.UpdateAnimal(pet);
-                    ShowAdminAnimals();
+                    await Task.Run(() => _manager.UpdateAnimal(pet));
+                    ShowAnimalFeedback(
+                        "Changes saved",
+                        "The animal record has been updated.",
+                        "Done",
+                        ShowAdminAnimals);
                 };
 
                 row.Controls.Add(cboRowStatus);
@@ -1922,15 +1983,19 @@ public class MainForm : Form
                     Cursor = Cursors.Hand
                 };
                 btnEditRow.FlatAppearance.BorderSize = 0;
-                btnEditRow.Click += (_, _) =>
+                btnEditRow.Click += async (_, _) =>
                 {
                     using var f = new AnimalForm(pet, pet.AgeUnit);
                     if (f.ShowDialog(this) == DialogResult.OK && f.Result != null)
                     {
                         f.Result.PhotoPath = f.SelectedPhotoPath;
                         f.Result.AgeUnit = f.SelectedAgeUnit;
-                        _manager.UpdateAnimal(f.Result);
-                        ShowAdminAnimals();
+                        await Task.Run(() => _manager.UpdateAnimal(f.Result));
+                        ShowAnimalFeedback(
+                            "Changes saved",
+                            "The animal record has been updated.",
+                            "Done",
+                            ShowAdminAnimals);
                     }
                 };
 
@@ -1946,12 +2011,16 @@ public class MainForm : Form
                     Cursor = Cursors.Hand
                 };
                 btnDelRow.FlatAppearance.BorderSize = 0;
-                btnDelRow.Click += (_, _) =>
+                btnDelRow.Click += async (_, _) =>
                 {
-                    if (MessageBox.Show($"Delete record {pet.AnimalId} ({pet.Name}) from MySQL?", "Confirm Delete", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                    if (ConfirmDeleteAnimal(pet))
                     {
-                        _manager.DeleteAnimal(pet.AnimalId);
-                        ShowAdminAnimals();
+                        await Task.Run(() => _manager.DeleteAnimal(pet.AnimalId));
+                        ShowAnimalFeedback(
+                            "Record deleted",
+                            "The animal record has been removed from Animal Records.",
+                            "Done",
+                            ShowAdminAnimals);
                     }
                 };
 
@@ -1972,14 +2041,32 @@ public class MainForm : Form
         RefreshRows();
         card.Controls.Add(rowsPanel);
         _contentHost.Controls.AddRange(new Control[] { kpis, card });
+        _contentHost.ResumeLayout();
     }
 
-    private void ShowAdminAdoptions()
+    private async void ShowAdminAdoptions()
     {
+        ShowAdminLoading("Loading adoption transactions...");
+        (List<Adoption> Adoptions, List<Adopter> Adopters, List<Animal> Animals) data;
+        try
+        {
+            data = await Task.Run(() => (
+                Adoptions: _manager.GetAllAdoptions().ToList(),
+                Adopters: _manager.GetAllAdopters(),
+                Animals: _manager.GetAllAnimals()));
+        }
+        catch (Exception ex)
+        {
+            ShowAdminLoadError(ex);
+            return;
+        }
+
+        _contentHost.SuspendLayout();
         _contentHost.Controls.Clear();
-        var kpis = BuildKpiRow();
-        var adoptions = _manager.GetAllAdoptions().ToList();
-        var allAdopters = _manager.GetAllAdopters();
+        var kpis = BuildKpiRow(data.Animals);
+        var adoptions = data.Adoptions;
+        var allAdopters = data.Adopters;
+        var animalsById = data.Animals.ToDictionary(a => a.AnimalId, StringComparer.OrdinalIgnoreCase);
 
         const int tableContentWidth = 1080;
         const int headerTop = 86;
@@ -2216,7 +2303,7 @@ public class MainForm : Form
 
             foreach (var trx in adoptions)
             {
-                var animal = _manager.GetAnimalById(trx.AnimalId);
+                animalsById.TryGetValue(trx.AnimalId, out var animal);
                 var row = new Panel
                 {
                     Location = new Point(0, rowY),
@@ -2375,9 +2462,11 @@ public class MainForm : Form
                     };
                     btnApp.FlatAppearance.BorderSize = 0;
                     ApplyRoundedRegion(btnApp, 7);
-                    btnApp.Click += (_, _) =>
+                    btnApp.Click += async (_, _) =>
                     {
-                        _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Approved);
+                        btnApp.Enabled = false;
+                        await Task.Run(() =>
+                            _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Approved));
                         ShowAdminAdoptions();
                     };
 
@@ -2394,9 +2483,11 @@ public class MainForm : Form
                     };
                     btnComp.FlatAppearance.BorderSize = 0;
                     ApplyRoundedRegion(btnComp, 7);
-                    btnComp.Click += (_, _) =>
+                    btnComp.Click += async (_, _) =>
                     {
-                        _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Completed);
+                        btnComp.Enabled = false;
+                        await Task.Run(() =>
+                            _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Completed));
                         ShowAdminAdoptions();
                     };
 
@@ -2413,9 +2504,11 @@ public class MainForm : Form
                     };
                     btnCan.FlatAppearance.BorderSize = 0;
                     ApplyRoundedRegion(btnCan, 7);
-                    btnCan.Click += (_, _) =>
+                    btnCan.Click += async (_, _) =>
                     {
-                        _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Cancelled);
+                        btnCan.Enabled = false;
+                        await Task.Run(() =>
+                            _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Cancelled));
                         ShowAdminAdoptions();
                     };
 
@@ -2436,9 +2529,11 @@ public class MainForm : Form
                     };
                     btnComp.FlatAppearance.BorderSize = 0;
                     ApplyRoundedRegion(btnComp, 7);
-                    btnComp.Click += (_, _) =>
+                    btnComp.Click += async (_, _) =>
                     {
-                        _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Completed);
+                        btnComp.Enabled = false;
+                        await Task.Run(() =>
+                            _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Completed));
                         ShowAdminAdoptions();
                     };
 
@@ -2455,9 +2550,11 @@ public class MainForm : Form
                     };
                     btnCan.FlatAppearance.BorderSize = 0;
                     ApplyRoundedRegion(btnCan, 7);
-                    btnCan.Click += (_, _) =>
+                    btnCan.Click += async (_, _) =>
                     {
-                        _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Cancelled);
+                        btnCan.Enabled = false;
+                        await Task.Run(() =>
+                            _manager.UpdateAdoptionStatus(trx.AdoptionId, trx.AnimalId, AdoptionStatus.Cancelled));
                         ShowAdminAdoptions();
                     };
 
@@ -2485,6 +2582,7 @@ public class MainForm : Form
 
         UpdateScrollMetrics();
         _contentHost.Controls.AddRange(new Control[] { kpis, card });
+        _contentHost.ResumeLayout();
     }
 
     private void ShowAdminAdopters()
@@ -2516,7 +2614,66 @@ public class MainForm : Form
         var kpis = BuildKpiRow();
         var user = UserSession.CurrentUser!;
 
-        var profileCard = new Panel { Location = new Point(22, 140), Size = new Size(450, 390), BackColor = CardBg };
+        var headerCard = new Panel
+        {
+            Location = new Point(22, 140),
+            Size = new Size(920, 108),
+            BackColor = CardBg
+        };
+        ApplyRoundedRegion(headerCard, 14);
+        headerCard.Paint += (_, e) =>
+            DrawRoundedBorder(e.Graphics, headerCard.ClientRectangle, 14, BorderWarm, 1);
+
+        var headerIcon = new Panel
+        {
+            Location = new Point(18, 18),
+            Size = new Size(48, 48),
+            BackColor = Olive
+        };
+        ApplyRoundedRegion(headerIcon, 10);
+        headerIcon.Controls.Add(new Label
+        {
+            Text = "⚙",
+            Font = new Font("Segoe UI Emoji", 13),
+            ForeColor = Color.White,
+            Location = new Point(0, 0),
+            Size = headerIcon.Size,
+            TextAlign = ContentAlignment.MiddleCenter,
+            AutoSize = false
+        });
+        headerCard.Controls.Add(headerIcon);
+        headerCard.Controls.Add(new Label
+        {
+            Text = "Admin & Shelter System Settings",
+            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(78, 18),
+            AutoSize = true,
+            UseMnemonic = false
+        });
+        headerCard.Controls.Add(new Label
+        {
+            Text = "Manage your administrator profile and change account password.",
+            Font = new Font("Segoe UI", 8.8f),
+            ForeColor = Color.DimGray,
+            Location = new Point(78, 46),
+            AutoSize = true
+        });
+
+        var sessionPill = new Label
+        {
+            Text = "Authenticated Admin Session",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            BackColor = InputBg,
+            Location = new Point(18, 76),
+            Size = new Size(220, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(sessionPill, 12);
+        headerCard.Controls.Add(sessionPill);
+
+        var profileCard = new Panel { Location = new Point(22, 266), Size = new Size(450, 390), BackColor = CardBg };
         profileCard.Controls.Add(new Label { Text = "1. Administrator Profile", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
         var txtFirst = AddFormField(profileCard, "First Name", 56, user.FirstName);
         var txtLast = AddFormField(profileCard, "Last Name", 122, user.LastName);
@@ -2533,19 +2690,33 @@ public class MainForm : Form
                 user.LastName = txtLast.Text.Trim();
                 user.Email = txtEmail.Text.Trim();
                 user.ContactNumber = txtPhone.Text.Trim();
-                MessageBox.Show("Admin profile updated in MySQL!", "Settings Saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ShowSettingsFeedback(
+                    "Profile changes saved",
+                    "Your administrator profile was updated successfully.");
             }
             else MessageBox.Show(err, "Error");
         };
         profileCard.Controls.Add(btnSaveProfile);
 
-        var passCard = new Panel { Location = new Point(492, 140), Size = new Size(450, 390), BackColor = CardBg };
+        var passCard = new Panel { Location = new Point(492, 266), Size = new Size(450, 390), BackColor = CardBg };
         passCard.Controls.Add(new Label { Text = "2. Change Password & Security", Font = new Font("Segoe UI", 13, FontStyle.Bold), ForeColor = DarkText, Location = new Point(18, 16), AutoSize = true });
+        var protectedPill = new Label
+        {
+            Text = "Protected",
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold),
+            ForeColor = GreenLeaf,
+            BackColor = GreenPillBg,
+            Location = new Point(342, 17),
+            Size = new Size(86, 24),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        ApplyRoundedRegion(protectedPill, 12);
+        passCard.Controls.Add(protectedPill);
         var txtCur = AddFormField(passCard, "Current Password", 56, "", isPassword: true);
         var txtNew = AddFormField(passCard, "New Password (min. 6 chars)", 122, "", isPassword: true);
         var txtConf = AddFormField(passCard, "Confirm New Password", 188, "", isPassword: true);
 
-        var btnUpdatePass = new Button { Text = "Update Admin Password", Location = new Point(18, 265), Size = new Size(410, 38), BackColor = Olive, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+        var btnUpdatePass = new Button { Text = "Update Admin Password", Location = new Point(18, 265), Size = new Size(410, 38), BackColor = Orange, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
         btnUpdatePass.FlatAppearance.BorderSize = 0;
         btnUpdatePass.Click += (_, _) =>
         {
@@ -2556,14 +2727,70 @@ public class MainForm : Form
             }
             if (_authRepo.ChangePassword(user.UserId, txtCur.Text, txtNew.Text, out string err))
             {
-                MessageBox.Show("Admin password updated in MySQL!", "Security Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ShowSettingsFeedback(
+                    "Admin password updated",
+                    "Your administrator password was updated successfully.");
                 txtCur.Clear(); txtNew.Clear(); txtConf.Clear();
             }
             else MessageBox.Show(err, "Password Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         };
         passCard.Controls.Add(btnUpdatePass);
 
-        _contentHost.Controls.AddRange(new Control[] { kpis, profileCard, passCard });
+        _contentHost.Controls.AddRange(new Control[] { kpis, headerCard, profileCard, passCard });
+    }
+
+    private void ShowSettingsFeedback(string title, string subtitle)
+    {
+        using var feedback = new Form
+        {
+            Text = title,
+            Size = new Size(390, 154),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.None,
+            BackColor = CardBg,
+            ShowInTaskbar = false
+        };
+        ApplyRoundedRegion(feedback, 14);
+        feedback.Paint += (_, e) =>
+            DrawRoundedBorder(e.Graphics, feedback.ClientRectangle, 14, BorderWarm, 1);
+
+        feedback.Controls.Add(new Label
+        {
+            Text = "ADMIN SETTINGS",
+            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+            ForeColor = AmberText,
+            Location = new Point(24, 16),
+            AutoSize = true
+        });
+        feedback.Controls.Add(new Label
+        {
+            Text = title,
+            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(24, 38),
+            AutoSize = true
+        });
+        feedback.Controls.Add(new Label
+        {
+            Text = subtitle,
+            Font = new Font("Segoe UI", 8f),
+            ForeColor = Color.DimGray,
+            Location = new Point(24, 72),
+            Size = new Size(342, 42),
+            AutoSize = false,
+            TextAlign = ContentAlignment.TopLeft,
+            UseCompatibleTextRendering = true
+        });
+
+        var btnDone = CreateFeedbackButton(
+            "Done",
+            new Point(264, 114),
+            new Size(102, 22),
+            Olive,
+            Color.White,
+            () => feedback.Close());
+        feedback.Controls.Add(btnDone);
+        feedback.ShowDialog(this);
     }
 
     // ==================== HELPERS ====================
@@ -2600,6 +2827,169 @@ public class MainForm : Form
 
         g.DrawImage(source, offsetX, offsetY, scaledW, scaledH);
         return result;
+    }
+
+    private void ShowAnimalFeedback(string title, string subtitle, string buttonText, Action onDone)
+    {
+        using var feedback = new Form
+        {
+            Text = title,
+            Size = new Size(390, 154),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.None,
+            BackColor = CardBg,
+            ShowInTaskbar = false
+        };
+        ApplyRoundedRegion(feedback, 14);
+        feedback.Paint += (_, e) =>
+            DrawRoundedBorder(e.Graphics, feedback.ClientRectangle, 14, BorderWarm, 1);
+
+        feedback.Controls.Add(new Label
+        {
+            Text = "ANIMAL RECORDS",
+            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+            ForeColor = AmberText,
+            Location = new Point(24, 16),
+            AutoSize = true
+        });
+        feedback.Controls.Add(new Label
+        {
+            Text = title,
+            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(24, 38),
+            AutoSize = true
+        });
+        feedback.Controls.Add(new Label
+        {
+            Text = subtitle,
+            Font = new Font("Segoe UI", 8f),
+            ForeColor = Color.DimGray,
+            Location = new Point(24, 72),
+            Size = new Size(342, 42),
+            AutoSize = false,
+            TextAlign = ContentAlignment.TopLeft,
+            UseCompatibleTextRendering = true
+        });
+
+        int doneWidth = buttonText.Length > 10 ? 176 : 102;
+        var btnDone = new Panel
+        {
+            Location = new Point(feedback.Width - doneWidth - 24, 114),
+            Size = new Size(doneWidth, 26),
+            BackColor = Olive,
+            Cursor = Cursors.Hand
+        };
+        ApplyRoundedRegion(btnDone, 10);
+
+        var lblDone = new Label
+        {
+            Text = buttonText,
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = Olive,
+            AutoSize = false,
+            Size = btnDone.Size,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Cursor = Cursors.Hand
+        };
+        lblDone.Location = new Point(0, 0);
+        btnDone.Controls.Add(lblDone);
+
+        EventHandler doneHandler = (_, _) =>
+        {
+            feedback.Close();
+            onDone();
+        };
+        btnDone.Click += doneHandler;
+        lblDone.Click += doneHandler;
+        feedback.Controls.Add(btnDone);
+        feedback.ShowDialog(this);
+    }
+
+    private bool ConfirmDeleteAnimal(Animal pet)
+    {
+        using var confirm = new Form
+        {
+            Text = "Confirm Delete",
+            Size = new Size(390, 154),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.None,
+            BackColor = CardBg,
+            ShowInTaskbar = false
+        };
+        ApplyRoundedRegion(confirm, 14);
+        confirm.Paint += (_, e) =>
+            DrawRoundedBorder(e.Graphics, confirm.ClientRectangle, 14, BorderWarm, 1);
+
+        confirm.Controls.Add(new Label
+        {
+            Text = $"Delete {pet.Name}'s record?",
+            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+            ForeColor = DarkText,
+            Location = new Point(24, 22),
+            AutoSize = true
+        });
+        confirm.Controls.Add(new Label
+        {
+            Text = "This permanently deletes the animal record and all related adoption requests.",
+            Font = new Font("Segoe UI", 8f),
+            ForeColor = Color.DimGray,
+            Location = new Point(24, 58),
+            Size = new Size(342, 38),
+            AutoSize = false,
+            UseCompatibleTextRendering = true
+        });
+
+        var btnCancel = CreateFeedbackButton(
+            "Cancel",
+            new Point(176, 108),
+            new Size(92, 26),
+            InputBg,
+            DarkText,
+            () => confirm.DialogResult = DialogResult.Cancel);
+        var btnDelete = CreateFeedbackButton(
+            "Delete record",
+            new Point(276, 108),
+            new Size(90, 26),
+            Color.Firebrick,
+            Color.White,
+            () => confirm.DialogResult = DialogResult.Yes);
+
+        confirm.Controls.AddRange(new Control[] { btnCancel, btnDelete });
+        return confirm.ShowDialog(this) == DialogResult.Yes;
+    }
+
+    private static Panel CreateFeedbackButton(
+        string text, Point location, Size size, Color backColor, Color foreColor, Action onClick)
+    {
+        var button = new Panel
+        {
+            Location = location,
+            Size = size,
+            BackColor = backColor,
+            Cursor = Cursors.Hand
+        };
+        ApplyRoundedRegion(button, 8);
+
+        var label = new Label
+        {
+            Text = text,
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            ForeColor = foreColor,
+            BackColor = backColor,
+            AutoSize = false,
+            Size = size,
+            TextAlign = ContentAlignment.MiddleCenter,
+            Cursor = Cursors.Hand
+        };
+        label.Location = new Point(0, 0);
+        button.Controls.Add(label);
+
+        EventHandler handler = (_, _) => onClick();
+        button.Click += handler;
+        label.Click += handler;
+        return button;
     }
 
     private static void ApplyRoundedRegion(Control control, int radius)

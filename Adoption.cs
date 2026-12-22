@@ -5,6 +5,7 @@ public class Adoption
     public string AdoptionId { get; set; } = "";
     public string AnimalId { get; set; } = "";
     public string AdopterId { get; set; } = "";
+    public string? UserId { get; set; }
     public DateTime AdoptionDate { get; set; } = DateTime.Now;
     public AdoptionStatus Status { get; set; } = AdoptionStatus.Pending;
     public string Notes { get; set; } = "";

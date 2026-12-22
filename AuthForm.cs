@@ -1,4 +1,5 @@
 ﻿using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using PawHaven.Models;
 using PawHaven.Services;
@@ -20,6 +21,7 @@ public class AuthForm : Form
     private readonly Button _tabLogin = new();
     private readonly Button _tabSignUp = new();
     private readonly Label _lblLeftTitle = new();
+    private readonly Label _lblLeftTitleSecond = new();
     private readonly Label _lblLeftSub = new();
     private readonly bool _isAdopter;
 
@@ -32,6 +34,8 @@ public class AuthForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         BackColor = CreamBg;
+        DoubleBuffered = true;
+        PolkaDotBackground.Apply(this);
 
         var topBar = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Olive };
         topBar.Controls.Add(BrandLogo.CreatePictureBox(new Point(8, 6), new Size(40, 40)));
@@ -50,17 +54,28 @@ public class AuthForm : Form
             Location = new Point((ClientSize.Width - 860) / 2, 85),
             BackColor = CardBg
         };
+        container.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var pen = new Pen(ColorTranslator.FromHtml("#F0B429"), 2f);
+            e.Graphics.DrawRectangle(pen, 1, 1, container.Width - 2, container.Height - 2);
+        };
 
-        var leftPanel = new Panel { Size = new Size(340, 520), Location = new Point(0, 0), BackColor = Olive };
-        var lnkBack = new LinkLabel
+        var leftPanel = new Panel { Size = new Size(338, 516), Location = new Point(2, 2), BackColor = Olive };
+        var btnBack = new Button
         {
             Text = "← Back to Role Entry",
             Font = new Font("Segoe UI", 9, FontStyle.Bold),
-            LinkColor = ColorTranslator.FromHtml("#EEB03C"),
+            ForeColor = DarkText,
+            BackColor = CardBg,
+            FlatStyle = FlatStyle.Flat,
             Location = new Point(26, 26),
-            AutoSize = true
+            Size = new Size(132, 28),
+            Cursor = Cursors.Hand
         };
-        lnkBack.Click += (_, _) => Close();
+        btnBack.FlatAppearance.BorderSize = 0;
+        ApplyRoundedRegion(btnBack, 10);
+        btnBack.Click += (_, _) => Close();
 
         var lblShelter = new Label
         {
@@ -76,16 +91,27 @@ public class AuthForm : Form
         _lblLeftTitle.Font = new Font("Segoe UI", 21, FontStyle.Bold);
         _lblLeftTitle.ForeColor = Color.White;
         _lblLeftTitle.Location = new Point(26, 108);
-        _lblLeftTitle.Size = new Size(290, 82);
+        _lblLeftTitle.Size = new Size(310, 42);
+        _lblLeftTitle.AutoSize = false;
+        _lblLeftTitle.TextAlign = ContentAlignment.TopLeft;
+        _lblLeftTitle.UseCompatibleTextRendering = true;
+
+        _lblLeftTitleSecond.Font = new Font("Segoe UI", 21, FontStyle.Bold);
+        _lblLeftTitleSecond.ForeColor = Color.White;
+        _lblLeftTitleSecond.Location = new Point(26, 150);
+        _lblLeftTitleSecond.Size = new Size(310, 42);
+        _lblLeftTitleSecond.AutoSize = false;
+        _lblLeftTitleSecond.TextAlign = ContentAlignment.TopLeft;
+        _lblLeftTitleSecond.UseCompatibleTextRendering = true;
 
         _lblLeftSub.Font = new Font("Segoe UI", 9.5f);
         _lblLeftSub.ForeColor = ColorTranslator.FromHtml("#EAECE2");
         _lblLeftSub.Location = new Point(26, 198);
         _lblLeftSub.Size = new Size(285, 72);
 
-        leftPanel.Controls.AddRange(new Control[] { lnkBack, lblShelter, _lblLeftTitle, _lblLeftSub });
+        leftPanel.Controls.AddRange(new Control[] { btnBack, lblShelter, _lblLeftTitle, _lblLeftTitleSecond, _lblLeftSub });
 
-        var rightHost = new Panel { Size = new Size(520, 520), Location = new Point(340, 0), BackColor = CardBg };
+        var rightHost = new Panel { Size = new Size(518, 516), Location = new Point(340, 2), BackColor = CardBg };
         var headerLogo = BrandLogo.CreatePictureBox(new Point(32, 18), new Size(34, 34));
         var lblHeaderBrand = new Label
         {
@@ -129,17 +155,23 @@ public class AuthForm : Form
     {
         if (!_isAdopter)
         {
-            _lblLeftTitle.Text = "Welcome Back";
+            _lblLeftTitle.Text = "Welcome Back to";
+            _lblLeftTitleSecond.Text = "PawHaven";
+            _lblLeftTitleSecond.Visible = true;
             _lblLeftSub.Text = "Sign in to manage animal records, adopter directory, and transactions.";
         }
         else if (showLogin)
         {
-            _lblLeftTitle.Text = "Welcome Back to\nPawHaven";
+            _lblLeftTitle.Text = "Welcome Back to";
+            _lblLeftTitleSecond.Text = "PawHaven";
+            _lblLeftTitleSecond.Visible = true;
             _lblLeftSub.Text = "Sign in to browse rescued pets and track your adoption applications.";
         }
         else
         {
-            _lblLeftTitle.Text = "Join Our Rescue\nCommunity";
+            _lblLeftTitle.Text = "Join Our Rescue";
+            _lblLeftTitleSecond.Text = "Community";
+            _lblLeftTitleSecond.Visible = true;
             _lblLeftSub.Text = "Create an adopter account to help connect with rescued dogs and cats with loving families";
         }
     }
@@ -155,6 +187,18 @@ public class AuthForm : Form
         btn.BackColor = active ? Orange : InputBg;
         btn.ForeColor = active ? Color.White : DarkText;
         btn.Cursor = Cursors.Hand;
+    }
+
+    private static void ApplyRoundedRegion(Control control, int radius)
+    {
+        using var path = new GraphicsPath();
+        int d = radius * 2;
+        path.AddArc(0, 0, d, d, 180, 90);
+        path.AddArc(control.Width - d, 0, d, d, 270, 90);
+        path.AddArc(control.Width - d, control.Height - d, d, d, 0, 90);
+        path.AddArc(0, control.Height - d, d, d, 90, 90);
+        path.CloseFigure();
+        control.Region = new Region(path);
     }
 
     private void SwitchTab(bool showLogin)

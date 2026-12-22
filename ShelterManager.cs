@@ -13,7 +13,147 @@ public class ShelterManager
         _connStr = connectionString ?? DbConfig.ConnectionString;
         EnsurePhotoColumn();
         EnsureAgeUnitColumn();
+        EnsureAdopterUserUnique();
+        EnsureAdoptionDuplicateGuard();
         SeedSampleDataIfEmpty();
+    }
+
+    private void EnsureAdopterUserUnique()
+    {
+        const string selectSql = """
+            SELECT UserId, AdopterId
+            FROM adopters
+            WHERE UserId IS NOT NULL
+            ORDER BY UserId, AdopterId
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+
+        var canonicalByUser = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var duplicatePairs = new List<(string Canonical, string Duplicate)>();
+        using (var selectCmd = new MySqlCommand(selectSql, conn))
+        using (var reader = selectCmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                string userId = reader.GetString("UserId");
+                string adopterId = reader.GetString("AdopterId");
+                if (canonicalByUser.TryGetValue(userId, out string? canonical))
+                {
+                    duplicatePairs.Add((canonical, adopterId));
+                }
+                else
+                {
+                    canonicalByUser[userId] = adopterId;
+                }
+            }
+        }
+
+        foreach (var pair in duplicatePairs)
+        {
+            using var updateCmd = new MySqlCommand(
+                "UPDATE adoptions SET AdopterId = @Canonical WHERE AdopterId = @Duplicate",
+                conn);
+            updateCmd.Parameters.AddWithValue("@Canonical", pair.Canonical);
+            updateCmd.Parameters.AddWithValue("@Duplicate", pair.Duplicate);
+            updateCmd.ExecuteNonQuery();
+        }
+
+        foreach (var pair in duplicatePairs)
+        {
+            using var deleteCmd = new MySqlCommand(
+                "DELETE FROM adopters WHERE AdopterId = @AdopterId", conn);
+            deleteCmd.Parameters.AddWithValue("@AdopterId", pair.Duplicate);
+            deleteCmd.ExecuteNonQuery();
+        }
+
+        const string indexSql = """
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'adopters'
+              AND INDEX_NAME = 'UQ_adopters_UserId'
+            """;
+        using var indexCheck = new MySqlCommand(indexSql, conn);
+        if (Convert.ToInt32(indexCheck.ExecuteScalar()) == 0)
+        {
+            using var createIndex = new MySqlCommand(
+                "ALTER TABLE adopters ADD CONSTRAINT UQ_adopters_UserId UNIQUE (UserId)", conn);
+            createIndex.ExecuteNonQuery();
+        }
+    }
+
+    private void EnsureAdoptionDuplicateGuard()
+    {
+        const string selectSql = """
+            SELECT ad.AdoptionId, ap.UserId, ad.AnimalId
+            FROM adoptions ad
+            INNER JOIN adopters ap ON ad.AdopterId = ap.AdopterId
+            WHERE ap.UserId IS NOT NULL
+            ORDER BY ap.UserId, ad.AnimalId, ad.AdoptionDate, ad.AdoptionId
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+
+        var duplicateIds = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var selectCmd = new MySqlCommand(selectSql, conn))
+        using (var reader = selectCmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                string key = $"{reader.GetString("UserId")}\u001f{reader.GetString("AnimalId")}";
+                if (!seen.Add(key))
+                    duplicateIds.Add(reader.GetString("AdoptionId"));
+            }
+        }
+
+        foreach (string adoptionId in duplicateIds)
+        {
+            using var deleteCmd = new MySqlCommand(
+                "DELETE FROM adoptions WHERE AdoptionId = @AdoptionId", conn);
+            deleteCmd.Parameters.AddWithValue("@AdoptionId", adoptionId);
+            deleteCmd.ExecuteNonQuery();
+        }
+
+        EnsureTrigger(conn, "adoption_unique_user_pet_insert", """
+            CREATE TRIGGER adoption_unique_user_pet_insert
+            BEFORE INSERT ON adoptions
+            FOR EACH ROW
+            BEGIN
+                DECLARE duplicate_count INT;
+                SELECT COUNT(*)
+                INTO duplicate_count
+                FROM adoptions ad
+                INNER JOIN adopters ap ON ad.AdopterId = ap.AdopterId
+                WHERE ap.UserId = (
+                    SELECT UserId FROM adopters WHERE AdopterId = NEW.AdopterId
+                )
+                  AND ad.AnimalId = NEW.AnimalId;
+                IF duplicate_count > 0 THEN
+                    SIGNAL SQLSTATE '45000'
+                    SET MESSAGE_TEXT = 'You have already submitted an adoption request for this pet.';
+                END IF;
+            END
+            """);
+    }
+
+    private static void EnsureTrigger(MySqlConnection conn, string triggerName, string createSql)
+    {
+        const string checkSql = """
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.TRIGGERS
+            WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = @TriggerName
+            """;
+
+        using var checkCmd = new MySqlCommand(checkSql, conn);
+        checkCmd.Parameters.AddWithValue("@TriggerName", triggerName);
+        if (Convert.ToInt32(checkCmd.ExecuteScalar()) > 0) return;
+
+        using var createCmd = new MySqlCommand(createSql, conn);
+        createCmd.ExecuteNonQuery();
     }
 
     private void EnsurePhotoColumn()
@@ -221,6 +361,12 @@ public class ShelterManager
 
     public string SubmitAdoptionApplication(string animalId, Adopter adopter, string notes)
     {
+        const string duplicateSql = """
+            SELECT COUNT(1)
+            FROM adoptions ad
+            INNER JOIN adopters ap ON ad.AdopterId = ap.AdopterId
+            WHERE ap.UserId = @UserId AND ad.AnimalId = @AnimalId
+            """;
         const string nextAdpSql = """
             SELECT IFNULL(MAX(CAST(SUBSTRING(AdopterId, 5) AS UNSIGNED)), 100)
             FROM adopters WHERE AdopterId LIKE 'ADP-%'
@@ -244,20 +390,67 @@ public class ShelterManager
 
         try
         {
-            int nextAdp;
-            using (var c = new MySqlCommand(nextAdpSql, conn, tx))
-                nextAdp = Convert.ToInt32(c.ExecuteScalar()) + 1;
-            adopter.AdopterId = $"ADP-{nextAdp}";
-
-            using (var c = new MySqlCommand(insAdpSql, conn, tx))
+            if (!string.IsNullOrWhiteSpace(adopter.UserId))
             {
-                c.Parameters.AddWithValue("@AdopterId", adopter.AdopterId);
-                c.Parameters.AddWithValue("@UserId", (object?)adopter.UserId ?? DBNull.Value);
-                c.Parameters.AddWithValue("@FullName", adopter.FullName.Trim());
-                c.Parameters.AddWithValue("@ContactNumber", adopter.ContactNumber.Trim());
-                c.Parameters.AddWithValue("@Address", adopter.Address.Trim());
-                c.Parameters.AddWithValue("@Notes", notes.Trim());
-                c.ExecuteNonQuery();
+                using var duplicateCmd = new MySqlCommand(duplicateSql, conn, tx);
+                duplicateCmd.Parameters.AddWithValue("@UserId", adopter.UserId);
+                duplicateCmd.Parameters.AddWithValue("@AnimalId", animalId);
+                if (Convert.ToInt32(duplicateCmd.ExecuteScalar()) > 0)
+                    throw new InvalidOperationException(
+                        "You have already submitted an adoption request for this pet.");
+            }
+
+            const string findAdpSql = """
+                SELECT AdopterId
+                FROM adopters
+                WHERE UserId = @UserId
+                LIMIT 1
+                """;
+            const string updateAdpSql = """
+                UPDATE adopters
+                SET FullName = @FullName,
+                    ContactNumber = @ContactNumber,
+                    Address = @Address,
+                    HomeEnvironmentNotes = @Notes
+                WHERE AdopterId = @AdopterId
+                """;
+
+            string? existingAdopterId = null;
+            if (!string.IsNullOrWhiteSpace(adopter.UserId))
+            {
+                using var findCmd = new MySqlCommand(findAdpSql, conn, tx);
+                findCmd.Parameters.AddWithValue("@UserId", adopter.UserId);
+                existingAdopterId = findCmd.ExecuteScalar()?.ToString();
+            }
+
+            if (existingAdopterId != null)
+            {
+                adopter.AdopterId = existingAdopterId;
+                using var updateCmd = new MySqlCommand(updateAdpSql, conn, tx);
+                updateCmd.Parameters.AddWithValue("@AdopterId", existingAdopterId);
+                updateCmd.Parameters.AddWithValue("@FullName", adopter.FullName.Trim());
+                updateCmd.Parameters.AddWithValue("@ContactNumber", adopter.ContactNumber.Trim());
+                updateCmd.Parameters.AddWithValue("@Address", adopter.Address.Trim());
+                updateCmd.Parameters.AddWithValue("@Notes", notes.Trim());
+                updateCmd.ExecuteNonQuery();
+            }
+            else
+            {
+                int nextAdp;
+                using (var c = new MySqlCommand(nextAdpSql, conn, tx))
+                    nextAdp = Convert.ToInt32(c.ExecuteScalar()) + 1;
+                adopter.AdopterId = $"ADP-{nextAdp}";
+
+                using (var c = new MySqlCommand(insAdpSql, conn, tx))
+                {
+                    c.Parameters.AddWithValue("@AdopterId", adopter.AdopterId);
+                    c.Parameters.AddWithValue("@UserId", (object?)adopter.UserId ?? DBNull.Value);
+                    c.Parameters.AddWithValue("@FullName", adopter.FullName.Trim());
+                    c.Parameters.AddWithValue("@ContactNumber", adopter.ContactNumber.Trim());
+                    c.Parameters.AddWithValue("@Address", adopter.Address.Trim());
+                    c.Parameters.AddWithValue("@Notes", notes.Trim());
+                    c.ExecuteNonQuery();
+                }
             }
 
             int nextTrx;
@@ -289,7 +482,7 @@ public class ShelterManager
     {
         const string sql = """
             SELECT
-                ad.AdoptionId, ad.AnimalId, ad.AdopterId, ad.AdoptionDate, ad.Status, ad.Notes,
+                ad.AdoptionId, ad.AnimalId, ad.AdopterId, ap.UserId, ad.AdoptionDate, ad.Status, ad.Notes,
                 an.Name AS AnimalName, an.AnimalType AS AnimalSpecies,
                 ap.FullName AS AdopterName, ap.ContactNumber AS AdopterContact, ap.Address AS AdopterAddress
             FROM adoptions ad
@@ -311,6 +504,7 @@ public class ShelterManager
                 AdoptionId = r.GetString("AdoptionId"),
                 AnimalId = r.GetString("AnimalId"),
                 AdopterId = r.GetString("AdopterId"),
+                UserId = r.IsDBNull(r.GetOrdinal("UserId")) ? null : r.GetString("UserId"),
                 AdoptionDate = r.GetDateTime("AdoptionDate"),
                 Status = status,
                 Notes = r.IsDBNull(r.GetOrdinal("Notes")) ? "" : r.GetString("Notes"),
@@ -322,6 +516,23 @@ public class ShelterManager
             });
         }
         return list;
+    }
+
+    public bool HasAdoptionRequest(string userId, string animalId)
+    {
+        const string sql = """
+            SELECT COUNT(1)
+            FROM adoptions ad
+            INNER JOIN adopters ap ON ad.AdopterId = ap.AdopterId
+            WHERE ap.UserId = @UserId AND ad.AnimalId = @AnimalId
+            """;
+
+        using var conn = new MySqlConnection(_connStr);
+        conn.Open();
+        using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        cmd.Parameters.AddWithValue("@AnimalId", animalId);
+        return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
     }
 
     public void UpdateAdoptionStatus(string adoptionId, string animalId, AdoptionStatus newStatus)
@@ -358,12 +569,17 @@ public class ShelterManager
     public List<Adopter> GetAllAdopters()
     {
         const string sql = """
-            SELECT ap.AdopterId, ap.UserId, ap.FullName, ap.ContactNumber, ap.Address, ap.HomeEnvironmentNotes,
-                   COUNT(ad.AdoptionId) AS AppCount
+            SELECT MIN(ap.AdopterId) AS AdopterId,
+                   ap.UserId,
+                   MIN(ap.FullName) AS FullName,
+                   MIN(ap.ContactNumber) AS ContactNumber,
+                   MIN(ap.Address) AS Address,
+                   MIN(ap.HomeEnvironmentNotes) AS HomeEnvironmentNotes,
+                   COUNT(DISTINCT ad.AdoptionId) AS AppCount
             FROM adopters ap
             LEFT JOIN adoptions ad ON ap.AdopterId = ad.AdopterId
-            GROUP BY ap.AdopterId, ap.UserId, ap.FullName, ap.ContactNumber, ap.Address, ap.HomeEnvironmentNotes
-            ORDER BY ap.AdopterId DESC
+            GROUP BY ap.UserId
+            ORDER BY AdopterId DESC
             """;
 
         var list = new List<Adopter>();
